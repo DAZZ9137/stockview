@@ -127,12 +127,12 @@ function Get-KiwoomToken([switch]$Force) {
   if (-not $r.json -or -not $r.json.token) { Assert-Ip ([string]$r.json.return_msg); throw "키움 인증 실패 (HTTP $($r.status)): $($r.json.return_msg) - 앱키와 등록한 IP를 확인해 주세요." }
   $script:kwToken = [string]$r.json.token; $script:kwAt = [DateTime]::UtcNow; return $script:kwToken
 }
-function Invoke-Kiwoom([string]$Id, [hashtable]$Req, [string]$Cont = 'N', [string]$Next = '') {
+function Invoke-Kiwoom([string]$Id, [hashtable]$Req, [string]$Cont = 'N', [string]$Next = '', [string]$Path = 'stkinfo') {
   for ($i = 0; $i -lt 5; $i++) {
     # 같은 조회는 초당 1회 정도로 제한되므로 1.1초 간격을 지킨다
     $wait = 1100 - ([DateTime]::UtcNow - $script:lastCall).TotalMilliseconds; if ($wait -gt 0) { Start-Sleep -Milliseconds ([int]$wait) }
     $h = @{ 'authorization' = "Bearer $(Get-KiwoomToken)"; 'api-id' = $Id; 'cont-yn' = $Cont; 'next-key' = $Next }
-    $r = Send-Http 'POST' "$KiwoomUrl/api/dostk/stkinfo" ($Req | ConvertTo-Json -Compress) 'application/json;charset=UTF-8' $h
+    $r = Send-Http 'POST' "$KiwoomUrl/api/dostk/$Path" ($Req | ConvertTo-Json -Compress) 'application/json;charset=UTF-8' $h
     $script:lastCall = [DateTime]::UtcNow
     $code = if ($r.json) { [string]$r.json.return_code } else { '' }
     if ($r.status -eq 200 -and $code -eq '0') { return $r }
@@ -158,6 +158,21 @@ function Get-Universe([string]$Market) {
   $list = @($all | Sort-Object cap -Descending | Select-Object -First $Top)
   if ($list.Count -lt 20) { throw "종목 목록이 너무 적습니다(시장 $Market, $($list.Count)개)." }
   return $list
+}
+# 코스피·코스닥 지수. 실패해도 종목 시세는 그대로 올린다
+$script:indexError = ''
+function Get-Index {
+  $out = [ordered]@{}
+  try {
+    foreach ($x in @('kospi', '0', '001'), @('kosdaq', '1', '101')) {
+      $j = (Invoke-Kiwoom 'ka20001' @{ mrkt_tp = $x[1]; inds_cd = $x[2] } 'N' '' 'sect').json
+      $v = [Math]::Abs((Num $j.cur_prc)); if ($v -le 0) { throw "지수 값이 비어 있습니다($($x[0]))." }
+      # [지수, 등락폭, 등락률]
+      $out[$x[0]] = @($v, [Math]::Abs((Num $j.pred_pre)), (Num $j.flu_rt))
+    }
+    $script:indexError = ''
+  } catch { if ($script:indexError -ne $_.Exception.Message) { $script:indexError = $_.Exception.Message; Log "지수를 받지 못했습니다: $($script:indexError)" } }
+  return $out
 }
 $script:batch = 100
 function Get-Quotes($Codes) {
@@ -218,6 +233,7 @@ function Update-Heat {
     $data[$m] = [ordered]@{ sectors = @($secs); rows = @($rows) }
   }
   if ($got -lt $codes.Count * 0.5) { throw "받은 시세가 너무 적습니다($got/$($codes.Count))." }
+  $idx = Get-Index; if ($idx.Count) { $data['index'] = $idx }
   $closed = ($day -ne $today) -or ($now.TimeOfDay -ge [TimeSpan]'15:32')
   Save-Heat $day $closed $data
   Log ("{0}종목 갱신{1}" -f $got, $(if ($closed) { ' (장 마감 기준)' } else { '' }))

@@ -73,10 +73,12 @@
     .tm-head { flex-shrink:0; display:flex; align-items:center; gap:24px; padding:14px 16px 10px; }
     .tm-name { font-size:17px; font-weight:800; white-space:nowrap; }
     .tm-name em { font-style:normal; font-size:22px; margin-left:8px; }
-    .tm-name small { font-size:11.5px; font-weight:500; color:var(--sub); margin-left:6px; }
+    .tm-name small { font-size:13px; font-weight:700; margin-left:7px; }
+    .avgs { display:flex; gap:16px; font-size:11.5px; color:var(--sub); text-align:right; white-space:nowrap; }
+    .avgs b { display:block; margin-top:2px; font-size:14px; }
     .u { color:var(--up); } .d { color:var(--down); }
     .breadth { flex:1; min-width:0; font-size:12px; color:var(--sub); }
-    .breadth p { display:flex; justify-content:space-between; margin-bottom:6px; }
+    .breadth p { white-space:nowrap; display:flex; justify-content:space-between; margin-bottom:6px; }
     .breadth p b { margin-left:4px; }
     .breadth div { display:flex; gap:2px; height:5px; }
     .breadth i { border-radius:3px; min-width:2px; }
@@ -116,9 +118,18 @@
     .lists b { width:62px; text-align:right; font-weight:700; }
     @media (min-width:769px) and (min-height:1000px) { .lists { display:flex; } }
     @container (max-width:620px) {
-      .tm-head { gap:14px; } .tm-name small { display:none; }
+      .tm-head { flex-wrap:wrap; gap:10px 14px; }
+      .tm-name { font-size:16px; } .tm-name em { font-size:19px; margin-left:6px; } .tm-name small { font-size:12px; margin-left:5px; }
+      .tm-size { margin-left:auto; } .tm-size button { padding:0 7px; }
+      .avgs { order:3; gap:12px; text-align:left; } .breadth { order:4; flex:1 0 140px; }
+      .breadth p span:nth-child(2) { display:none; }
       .lists section:first-child { display:none; } .lists section:nth-child(2) { border-left:0; }
       .legend span { display:none; }
+    }
+
+    @container (max-width:370px) {
+      .tm-head { column-gap:8px; } .tm-name { font-size:15px; } .tm-name em { font-size:17px; } .tm-name small { font-size:11px; letter-spacing:-.03em; }
+      .tm-size button { padding:0 5px; }
     }
 
     #tip { position:fixed; z-index:5; display:none; min-width:190px; padding:12px 14px; border:1px solid #3a4560; border-radius:10px;
@@ -146,10 +157,9 @@
       #panel-kr.own .heatmap-panel { border:0; border-radius:0; background:var(--bg); }
       /* 폰: 지도 아래로 순위 목록이 이어지고 화면을 내려서 본다 */
       .tm { overflow-y:auto; }
-      .tm-head { flex-wrap:wrap; gap:10px 14px; padding:6px 14px 12px; }
-      .tm-size { margin-left:auto; } .breadth { order:3; flex-basis:100%; }
+      .tm-head { padding:6px 14px 12px; }
       .chips { padding:0 14px 10px; }
-      .tm-map { flex:none; height:max(400px, calc(100dvh - 285px)); margin:0 8px; }
+      .tm-map { flex:none; height:max(400px, calc(100dvh - 292px)); margin:0 8px; }
       .lists { display:block; }
       .lists section, .lists section:first-child { display:block; border-left:0; }
       .lists section + section { border-left:0; border-top:1px solid var(--line); }
@@ -401,8 +411,8 @@
     const t = Math.pow(Math.min(Math.abs(r) / 5, 1), 0.75), zero = [40, 46, 60], to = r > 0 ? [205, 58, 66] : [54, 98, 204];
     return `rgb(${zero.map((v, i) => Math.round(v + (to[i] - v) * t))})`;
   }
-  const pct = r => (r > 0 ? '+' : r < 0 ? '−' : '') + Math.abs(r).toFixed(2) + '%';
-  const cls = v => v > 0 ? 'u' : v < 0 ? 'd' : '';
+  const pct = r => { const v = Math.abs(r).toFixed(2); return (v === '0.00' ? '' : r > 0 ? '+' : '−') + v + '%'; };
+  const cls = v => v >= 0.005 ? 'u' : v <= -0.005 ? 'd' : '';
   const esc = t => String(t).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
   const won = v => v.toLocaleString('ko-KR');
   const capText = e => e >= 1e4 ? `${(e / 1e4).toFixed(e >= 1e5 ? 0 : 1)}조원` : `${won(e)}억원`;   /* 시총 단위: 억원 */
@@ -412,10 +422,29 @@
   const sector = {};                    /* 시장별로 고른 업종 이름 */
   let count = 100; try { if (localStorage.getItem('sv-count') === '200') count = 200; } catch (e) {}
 
+  /* 업종 세분화: 키움 업종은 '전기/전자'처럼 넓어서 대표 종목을 직접 나눈다. 여기 없는 종목은 키움 업종을 그대로 쓴다 */
+  const THEMES = {
+    '반도체': '삼성전자,삼성전자우,SK하이닉스,한미반도체,DB하이텍,케이씨텍,주성엔지니어링,이오테크닉스,원익IPS,HPSP,피에스케이홀딩스,피에스케이,테스,유진테크,와이씨,테크윙,브이엠,코미코,GST,엑시콘,프로텍,예스티,네오셈,코세스,뉴파워프라즈마,기가비스,심텍,리노공업,제주반도체,파두,하나마이크론,SFA반도체,하나머티리얼즈,미코,샘씨엔에스,티에프이,에스앤에스텍,에프에스티,아이씨티케이,타이거일렉,네패스,가온칩스,동운아나텍,월덱스,두산테스나,세미파이브,ISC,솔브레인,동진쎄미켐,이엔에프테크놀로지,원익머트리얼즈,엘티씨,레이크머티리얼즈,티에스이,티씨케이,원익QnC',
+    '2차전지': 'LG에너지솔루션,삼성SDI,포스코퓨처엠,엘앤에프,에코프로머티,롯데에너지머티리얼즈,SK이노베이션,에코프로,에코프로비엠,대주전자재료,나노신소재,피엔티',
+    '조선·방산': 'HD현대중공업,한화오션,삼성중공업,HD한국조선해양,대한조선,한화엔진,HD현대마린엔진,HD현대마린솔루션,한화에어로스페이스,한국항공우주,현대로템,한화시스템,LIG디펜스앤에어로스페이스',
+    '자동차': '현대차,현대차우,현대차2우B,기아,현대모비스,에스엘,HL만도,현대위아,한온시스템,한국타이어앤테크놀로지,금호타이어,DN오토모티브,성우하이텍',
+    '바이오': 'SK바이오팜,삼성에피스홀딩스,한미사이언스,알테오젠,보로노이,올릭스,리가켐바이오,메지온,디앤디파마텍,에임드바이오,프로티나,큐리언트,알지노믹스,지아이이노베이션,온코닉테라퓨틱스,에이프릴바이오,페니트리움바이오,쓰리빌리언,현대바이오',
+    '전력기기': 'LS ELECTRIC,효성중공업,HD현대일렉트릭,산일전기,일진전기,가온전선,대한전선,LS에코에너지,제룡전기',
+    '에너지': '두산에너빌리티,한전기술,한전KPS,두산퓨얼셀,한국전력,한국가스공사,SK가스,S-Oil,비에이치아이,우리기술',
+    '로봇': '레인보우로보틱스,로보티즈,휴림로봇,유일로보틱스,로보스타,뉴로메카,하이젠알앤엠,클로봇,두산로보틱스,에스피지',
+    '게임·엔터': '크래프톤,NC,넷마블,시프트업,더블유게임즈,펄어비스,카카오게임즈,위메이드,넥슨게임즈,하이브,에스엠,JYP Ent.,CJ ENM,스튜디오드래곤,와이지엔터테인먼트,디어유',
+    '화장품': '에이피알,아모레퍼시픽,LG생활건강,코스맥스,한국콜마,달바글로벌,실리콘투,코스메카코리아,펌텍코리아',
+    '지주': 'SK스퀘어,SK,LG,HD현대,한진칼,LS,GS,CJ,OCI홀딩스,롯데지주,효성,한국앤컴퍼니,영원무역홀딩스,현대지에프홀딩스,오리온홀딩스,SK디스커버리,HDC,두산,한화,아모레퍼시픽홀딩스,하림지주,솔브레인홀딩스,심텍홀딩스,원익홀딩스'
+  };
+  const THEME_OF = {}; for (const t in THEMES) THEMES[t].split(',').forEach(n => { THEME_OF[n] = t; });
+  const RENAME = { '제약':'바이오', '보험':'금융', '증권':'금융' };
+  const sectorOf = (m, r) => { const s = m.sectors[r[2]]; return THEME_OF[r[1]] || RENAME[s] || s.replace(/\//g, '·'); };
+
   /* 시총 상위 count개를 업종별로 묶는다 */
   function groupsOf(m) {
     const rows = m.rows.slice().sort((a, b) => b[3] - a[3]).slice(0, count);
-    const groups = m.sectors.map((name, k) => ({ name, rows: rows.filter(r => r[2] === k) })).filter(g => g.rows.length)
+    const by = new Map(); rows.forEach(r => { const n = sectorOf(m, r); by.has(n) ? by.get(n).push(r) : by.set(n, [r]); });
+    const groups = [...by].map(([name, rows]) => ({ name, rows }))
       .map(g => ({ ...g, v: g.rows.reduce((a, r) => a + r[3], 0), avg: avgOf(g.rows) })).sort((a, b) => b.v - a.v);
     return { rows, groups };
   }
@@ -425,9 +454,12 @@
     const { rows, groups } = groupsOf(m);
     if (!groups.some(g => g.name === sector[k])) sector[k] = '';
     const up = rows.filter(r => r[5] > 0).length, dn = rows.filter(r => r[5] < 0).length, flat = rows.length - up - dn, avg = avgOf(rows);
-    box.querySelector('.tm-head').innerHTML = `<div class="tm-name">${k === 'kospi' ? '코스피' : '코스닥'}<em class="${cls(avg)}">${pct(avg)}</em><small>시총 가중</small></div>`
+    const plain = rows.reduce((a, r) => a + r[5], 0) / rows.length, ix = heat.data.index && heat.data.index[k];   /* 지수 [값, 등락폭, 등락률] */
+    const two = v => Math.abs(v).toLocaleString('ko-KR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    box.querySelector('.tm-head').innerHTML = `<div class="tm-name">${k === 'kospi' ? '코스피' : '코스닥'}${ix ? `<em>${two(ix[0])}</em><small class="${cls(ix[2])}">${ix[1] ? (ix[2] < 0 ? '−' : '+') + two(ix[1]) + ' ' : ''}${pct(ix[2])}</small>` : ''}</div>`
       + `<div class="breadth"><p><span>상승<b class="u">${up}</b></span><span>보합<b>${flat}</b></span><span>하락<b class="d">${dn}</b></span></p>`
       + `<div><i style="flex:${up};background:var(--up)"></i><i style="flex:${flat};background:#4a556d"></i><i style="flex:${dn};background:var(--down)"></i></div></div>`
+      + `<div class="avgs"><span>시총 가중<b class="${cls(avg)}">${pct(avg)}</b></span><span>단순 평균<b class="${cls(plain)}">${pct(plain)}</b></span></div>`
       + `<div class="seg tm-size">${[100, 200].map(n => `<button data-n="${n}" class="${n === count ? 'on' : ''}" title="시총 상위 ${n}종목">${n}</button>`).join('')}</div>`;
     const chips = box.querySelector('.chips'), left = chips.scrollLeft;
     chips.innerHTML = [{ name: '' }, ...groups].map(g => `<button data-s="${esc(g.name)}" class="${g.name === sector[k] ? 'on' : ''}">${esc(g.name || '전체')}</button>`).join('');
@@ -480,7 +512,7 @@
   function showTip(box, code, x, y) {
     const m = heat.data[box.dataset.m], r = m.rows.find(v => v[0] === code); if (!r) return;
     tip.innerHTML = `<h4>${esc(r[1])} <small>${esc(r[0])}</small></h4><strong class="${cls(r[5])}">${won(r[4])}원 ${pct(r[5])}</strong>`
-      + `<p>시가총액 <b>${capText(r[3])}</b></p><p>업종 <b>${esc(m.sectors[r[2]])}</b></p>`;
+      + `<p>시가총액 <b>${capText(r[3])}</b></p><p>업종 <b>${esc(sectorOf(m, r))}</b></p>`;
     tip.style.display = 'block';
     const w = tip.offsetWidth, h = tip.offsetHeight;
     tip.style.left = Math.max(8, x + 16 + w > innerWidth - 8 ? x - w - 16 : x + 16) + 'px';
@@ -499,6 +531,9 @@
       const t = e.target.closest('.tm-t'); hideTip(); if (t) showTip(box, t.dataset.c, e.clientX, e.clientY); });
     map.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') hideTip(); });
     box.addEventListener('scroll', hideTip);
+    /* 업종 버튼이 넘치면 마우스 휠로도 옆으로 넘긴다 */
+    const chips = box.querySelector('.chips');
+    chips.addEventListener('wheel', e => { if (chips.scrollWidth <= chips.clientWidth || e.deltaX) return; e.preventDefault(); chips.scrollLeft += e.deltaY; }, { passive: false });
     box.addEventListener('click', e => {
       const b = e.target.closest('[data-c],[data-s],[data-n]'); if (!b) return hideTip();
       e.stopPropagation();
