@@ -5,6 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0b0e14" />
   <title>DAZZ 시세판</title>
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" href="icon-192.png" />
+  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
   <style>
     * { margin:0; padding:0; box-sizing:border-box; }
@@ -37,6 +40,7 @@
     .out { display:flex; gap:12px; }
     .out button { border:0; background:none; color:var(--sub); font-size:12.5px; font-weight:600; white-space:nowrap; cursor:pointer; height:32px; }
     .out button:hover { color:var(--text); }
+    #btn-install { color:var(--live); }
 
     .sub-tab-bar { display:none; flex-shrink:0; align-items:center; gap:10px; height:42px; padding:0 12px 6px; background:var(--bg); }
     .sub-tab-bar.show { display:flex; }
@@ -78,7 +82,7 @@
     .avgs b { display:block; margin-top:2px; font-size:14px; }
     .u { color:var(--up); } .d { color:var(--down); }
     .breadth { flex:1; min-width:0; font-size:12px; color:var(--sub); }
-    .breadth p { white-space:nowrap; display:flex; justify-content:space-between; margin-bottom:6px; }
+    .breadth p { white-space:nowrap; display:flex; gap:8px; justify-content:space-between; margin-bottom:6px; }
     .breadth p b { margin-left:4px; }
     .breadth div { display:flex; gap:2px; height:5px; }
     .breadth i { border-radius:3px; min-width:2px; }
@@ -101,6 +105,8 @@
       font-weight:700; border-radius:2px; transition:background-color .4s; }
     .tm-t span:nth-child(2) { font-size:.76em; font-weight:600; }
     .tm-t span:nth-child(3) { font-size:.6em; font-weight:500; opacity:.8; }
+    .tm-t.sm { line-height:1.05; letter-spacing:-.03em; }
+    .tm-t.sm span:nth-child(2) { font-size:.92em; }
     .tm-t:hover, .tm-t.sel { box-shadow:inset 0 0 0 2px #fff; z-index:1; }
 
     .legend { flex-shrink:0; display:flex; align-items:center; gap:12px; padding:10px 14px 12px; font-size:11.5px; color:var(--sub); white-space:nowrap; overflow:hidden; }
@@ -160,12 +166,14 @@
       .tm-head { padding:6px 14px 12px; }
       .chips { padding:0 14px 10px; }
       .tm-map { flex:none; height:max(400px, calc(100dvh - 292px)); margin:0 8px; }
+      .dense .tm-map { height:max(680px, calc(170dvh - 292px)); }   /* 200종목은 지도를 길게 */
       .lists { display:block; }
       .lists section, .lists section:first-child { display:block; border-left:0; }
       .lists section + section { border-left:0; border-top:1px solid var(--line); }
       .lists button { height:38px; font-size:14px; }
     }
     @media (max-width:374px) { .brand { display:none; } }
+    @media (max-width:430px) { .tab-bar:has(#btn-install:not([hidden])) .brand { display:none; } }
     @media (prefers-reduced-motion:reduce) { .tm-t { transition:none; } }
 
     dialog { margin:auto; width:min(360px,calc(100vw - 32px)); padding:18px; border:1px solid var(--border); border-radius:12px;
@@ -196,6 +204,7 @@
   <div class="out">
     <button onclick="openLive('kr')" title="야선지지 히트맵을 새 탭으로 열기">야선 ↗</button>
     <button onclick="openLive('us')" title="트레이딩뷰 히트맵을 새 탭으로 열기">US실시간 ↗</button>
+    <button id="btn-install" hidden>앱 설치</button>
   </div>
   <div class="tab-spacer"></div>
   <button class="src" onclick="openSrc()"><i></i><span></span></button>
@@ -345,6 +354,12 @@
   }
   tick(); setInterval(tick,1000);
 
+  /* 크롬이 설치할 수 있다고 알려 줄 때만 '앱 설치' 버튼을 보인다 */
+  let installer = null; const btnInstall = document.getElementById('btn-install');
+  addEventListener('beforeinstallprompt', e => { e.preventDefault(); installer = e; btnInstall.hidden = false; });
+  addEventListener('appinstalled', () => { btnInstall.hidden = true; });
+  btnInstall.onclick = () => { if (!installer) return; installer.prompt(); installer = null; btnInstall.hidden = true; };
+
   window.addEventListener('resize', () => {
     const mainId = document.getElementById('panel-kr').classList.contains('on') ? 'kr' : 'us';
     updateSubTabVisibility(mainId);
@@ -451,7 +466,7 @@
 
   function drawBox(box) {
     const k = box.dataset.m, m = heat && heat.data[k]; if (!m) return;
-    const { rows, groups } = groupsOf(m);
+    const { rows, groups } = groupsOf(m); box.classList.toggle('dense', count === 200);
     if (!groups.some(g => g.name === sector[k])) sector[k] = '';
     const up = rows.filter(r => r[5] > 0).length, dn = rows.filter(r => r[5] < 0).length, flat = rows.length - up - dn, avg = avgOf(rows);
     const plain = rows.reduce((a, r) => a + r[5], 0) / rows.length, ix = heat.data.index && heat.data.index[k];   /* 지수 [값, 등락폭, 등락률] */
@@ -476,6 +491,22 @@
     drawMap(box, groups);
   }
 
+  /* 글자 폭 어림값(em): 한글 0.95, 영문·숫자 0.62, 점 0.3 */
+  const emOf = t => [...t].reduce((a, c) => a + (c.charCodeAt(0) > 255 && c !== '−' ? 0.95 : c === '.' ? 0.3 : c === '%' ? 0.9 : 0.62), 0);
+  /* 작은 칸: 이름은 들어가는 만큼 앞 글자만, 그 아래 등락률은 자릿수를 줄여서라도 넣는다 */
+  function smallLabel(e, r, w, h) {
+    const two = h >= 17, room = w - 2, name = [...r[1]];
+    let f = Math.min(10.5, two ? (h - 1) / 2.1 : h / 1.1);
+    /* 두 글자도 안 들어가면 글자를 조금 줄인다 */
+    f = Math.min(f, Math.max(8, room / emOf(name.slice(0, 2).join(''))));
+    let n = name.length; while (n && emOf(name.slice(0, n).join('')) * f > room) n--;
+    if (f < 7.8 || !n) { e.textContent = ''; return; }
+    const full = pct(r[5]), v = Math.abs(r[5]), sign = full[0] === '+' || full[0] === '−' ? full[0] : '';
+    const num = two && [full, full.slice(0, -1), sign + v.toFixed(1), sign + Math.round(v)].map(t => /[1-9]/.test(t) ? t : t.replace(/^[+−]/, '')).find(t => emOf(t) * f * 0.92 <= room);
+    e.style.fontSize = f + 'px';
+    e.innerHTML = `<span>${esc(name.slice(0, n).join('').trim())}</span>` + (num ? `<span>${num}</span>` : '');
+  }
+
   function drawMap(box, groups) {
     const k = box.dataset.m, m = heat && heat.data[k], map = box.querySelector('.tm-map');
     const W = map.clientWidth, H = map.clientHeight;
@@ -493,13 +524,11 @@
         const r = t.i.r, w = t.w - 1.5, h = t.h - 1.5; let e = old[r[0]];
         if (!e) { e = document.createElement('div'); e.className = 'tm-t'; e.dataset.c = r[0]; map.append(e); }
         tiles[r[0]] = e; place(e, t.x, t.y, w, h); e.style.backgroundColor = tileColor(r[5]);
-        /* 이름이 칸에 들어가는 크기로. 너무 작아지면 등락률, 이름 순으로 생략 */
-        const em = [...r[1]].reduce((a, c) => a + (c.charCodeAt(0) > 255 ? 0.95 : 0.64), 0);
-        const f = Math.min((w - 10) / Math.max(em, 3.4), (h - 6) / 2.3, 14 + Math.sqrt(w * h) / 28, 38);
-        if (f >= 10.5) { e.style.fontSize = f + 'px';
+        const f = Math.min((w - 10) / Math.max(emOf(r[1]), 3.4), (h - 6) / 2.3, 14 + Math.sqrt(w * h) / 28, 38), big = f >= 10.5;
+        e.classList.toggle('sm', !big);
+        if (big) { e.style.fontSize = f + 'px';
           e.innerHTML = `<span>${esc(r[1])}</span><span>${pct(r[5])}</span>` + (f >= 18 && h > f * 3.6 ? `<span>${won(r[4])}</span>` : '');
-        } else { const g1 = Math.min((w - 4) / Math.max(em, 1), (h - 4) / 1.25, 11.5);
-          if (g1 >= 9.5) { e.style.fontSize = g1 + 'px'; e.textContent = r[1]; } else e.textContent = ''; }
+        } else smallLabel(e, r, w, h);
       });
     });
     Object.keys(old).forEach(c => { if (!tiles[c]) old[c].remove(); });
