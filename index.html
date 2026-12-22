@@ -102,6 +102,40 @@
       #clock { display:none; }
       .tab-btn { padding:0 7px; }
     }
+
+    /* ---- 직접 그린 국내 히트맵(키움 시세) ---- */
+    .tm { display:none; flex:1; min-height:0; flex-direction:column; background:#1b1e25; }
+    #panel-kr.own .tm { display:flex; }
+    #panel-kr.own .heatmap-inner { display:none; }
+    .tm-head { flex-shrink:0; display:flex; align-items:center; gap:10px; height:26px; padding:0 8px;
+      font-size:11.5px; color:#c9d1d9; white-space:nowrap; overflow:hidden; }
+    .tm-head b { font-size:12px; color:#fff; }
+    .tm-head .u { color:#ff6b78; } .tm-head .d { color:#7fa6ff; }
+    .tm-head .pick { margin-left:auto; overflow:hidden; text-overflow:ellipsis; }
+    .tm-map { flex:1; min-height:0; position:relative; overflow:hidden; }
+    .tm-sec { position:absolute; overflow:hidden; font-size:10px; line-height:14px; padding-left:3px; color:#9aa4b2; white-space:nowrap; }
+    .tm-t { position:absolute; display:flex; flex-direction:column; align-items:center; justify-content:center;
+      overflow:hidden; color:#fff; text-align:center; line-height:1.18; font-weight:700; white-space:nowrap;
+      border:1px solid #1b1e25; cursor:pointer; text-shadow:0 1px 1px rgba(0,0,0,.35); }
+    .tm-t.sel { outline:2px solid #fff; outline-offset:-2px; z-index:1; }
+
+    .src { display:inline-flex; align-items:center; gap:5px; align-self:center; height:20px; padding:0 8px; margin:0 6px;
+      border:1px solid var(--border); border-radius:10px; background:none; color:var(--text-muted);
+      font-size:10.5px; font-weight:600; white-space:nowrap; cursor:pointer; }
+    .src i { width:6px; height:6px; border-radius:50%; background:#8b949e; }
+    .src.live i { background:#3fb950; }
+    .sub-tab-bar .src { margin-left:auto; }
+    .tab-bar .src { display:none; }
+    @media (min-width:769px) { .tab-bar .src { display:inline-flex; } }
+
+    dialog { margin:auto; width:min(360px,calc(100vw - 32px)); padding:18px; border:1px solid var(--border); border-radius:12px;
+      background:var(--bg-card); color:#e6edf3; font-size:13px; line-height:1.55; }
+    dialog::backdrop { background:rgba(0,0,0,.55); }
+    dialog h2 { font-size:15px; margin-bottom:6px; }
+    dialog p { color:#9aa4b2; margin-bottom:12px; }
+    dialog .row { display:flex; gap:6px; margin-bottom:12px; }
+    dialog button { flex:1; height:34px; border:1px solid var(--border); border-radius:8px; background:#21262d; color:#e6edf3; font-size:12.5px; font-weight:600; cursor:pointer; }
+    dialog button.on { border-color:var(--c2); color:var(--c2); }
   </style>
 </head>
 <body>
@@ -127,10 +161,12 @@
     <span class="tab-num">04</span> US실시간
   </button>
   <div class="tab-spacer"></div>
+  <button class="src" onclick="openSrc()"><i></i><span></span></button>
   <div id="clock"></div>
 </div>
 
 <div class="sub-tab-bar" id="sub-tab-bar"></div>
+
 
 <!-- KR 탭 -->
 <div class="tab-panel on" id="panel-kr">
@@ -139,11 +175,13 @@
       <div class="heatmap-inner">
         <iframe id="iframe-kospi" data-src="https://markets.hankyung.com/marketmap/kospi" title="KOSPI 마켓맵"></iframe>
       </div>
+      <div class="tm" data-m="kospi"><div class="tm-head"></div><div class="tm-map"></div></div>
     </div>
     <div class="heatmap-panel" id="panel-kosdaq">
       <div class="heatmap-inner">
         <iframe id="iframe-kosdaq" data-src="https://markets.hankyung.com/marketmap/kosdaq" title="KOSDAQ 마켓맵"></iframe>
       </div>
+      <div class="tm" data-m="kosdaq"><div class="tm-head"></div><div class="tm-map"></div></div>
     </div>
   </div>
 </div>
@@ -158,6 +196,16 @@
     </div>
   </div>
 </div>
+
+<dialog id="src-dlg">
+  <h2>국내 시세 출처</h2>
+  <p id="src-state"></p>
+  <div class="row" id="src-mode">
+    <button data-mode="auto">자동</button><button data-mode="own">키움</button><button data-mode="hk">한경</button>
+  </div>
+  <div class="row"><button id="src-login">로그인</button><button id="src-code">연결 코드 복사</button></div>
+  <div class="row" style="margin:0"><button onclick="this.closest('dialog').close()">닫기</button></div>
+</dialog>
 
 <script>
   const isMobile = () => window.innerWidth <= 768;
@@ -188,6 +236,8 @@
       btn.onclick = () => showSub(mainId, t.id);
       bar.appendChild(btn);
     });
+    bar.insertAdjacentHTML('beforeend', '<button class="src" onclick="openSrc()"><i></i><span></span></button>');
+    if (window.applySource) applySource();
   }
 
   function showMain(id) {
@@ -261,6 +311,160 @@
 
   /* 초기 렌더: KR 탭 (PC면 서브탭 숨김, 모바일이면 표시) */
   updateSubTabVisibility('kr');
+</script>
+
+<script>
+/* ===== 국내 히트맵: 노트북 수집기가 올린 키움 시세를 직접 그리고, 없으면 한경(20분 지연)으로 전환 ===== */
+  const STALE_MS = 3 * 60e3;          /* 장중에 이만큼 갱신이 없으면 노트북이 꺼진 것으로 본다 */
+  const KST = 9 * 3600e3;
+  let heat = null, user = null, srcError = '', lastDrawn = '';
+  let srcMode = 'auto'; try { srcMode = localStorage.getItem('sv-src') || 'auto'; } catch (e) {}
+
+  const hhmm = ms => new Date(ms + KST).toISOString().slice(11, 16);
+  /* 마감 시세는 다음 평일 09:00까지 유효 */
+  function nextOpen(day) {
+    const d = new Date(day + 'T00:00:00Z');
+    do d.setUTCDate(d.getUTCDate() + 1); while ([0, 6].includes(d.getUTCDay()));
+    return d.getTime() + 9 * 3600e3 - KST;
+  }
+  const heatFresh = () => !!heat && (heat.closed ? Date.now() < nextOpen(heat.day) : Date.now() - heat.ts < STALE_MS);
+
+  function applySource() {
+    const fresh = heatFresh();
+    const own = !!heat && (srcMode === 'own' || (srcMode === 'auto' && fresh));
+    document.getElementById('panel-kr').classList.toggle('own', own);
+    const label = !own ? '한경 · 20분 지연'
+      : heat.closed ? `키움 · ${heat.day.slice(5).replace('-', '/')} 종가`
+      : `키움 · ${hhmm(heat.ts)}${fresh ? '' : ' (멈춤)'}`;
+    document.querySelectorAll('.src').forEach(b => {
+      b.classList.toggle('live', own && fresh);
+      b.querySelector('span').textContent = label;
+    });
+    if (own && lastDrawn !== heat.ts) { lastDrawn = heat.ts; drawAll(); }
+    if (document.getElementById('src-dlg').open) fillSrc();
+  }
+  setInterval(applySource, 10000);
+
+  /* ---- 트리맵(squarified) ---- */
+  function squarify(items, x, y, w, h) {
+    const out = [], total = items.reduce((a, i) => a + i.v, 0);
+    if (!total || w <= 0 || h <= 0) return out;
+    const k = w * h / total; let rest = items.map(i => ({ i, a: i.v * k }));
+    while (rest.length) {
+      const side = Math.min(w, h); let row = [], sum = 0, best = Infinity;
+      while (rest.length) {
+        const s = sum + rest[0].a, hi = Math.max(rest[0].a, ...row.map(r => r.a)), lo = Math.min(rest[0].a, ...row.map(r => r.a));
+        const worst = Math.max(side * side * hi / (s * s), s * s / (side * side * lo));
+        if (worst > best) break;
+        best = worst; sum = s; row.push(rest.shift());
+      }
+      const t = sum / side; let p = 0;
+      row.forEach(r => { const l = r.a / t;
+        out.push(w >= h ? { i: r.i, x, y: y + p, w: t, h: l } : { i: r.i, x: x + p, y, w: l, h: t }); p += l; });
+      if (w >= h) { x += t; w -= t; } else { y += t; h -= t; }
+    }
+    return out;
+  }
+  function tileColor(r) {
+    const mix = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
+    const t = Math.min(Math.abs(r) / 3, 1), zero = [66, 72, 84];
+    return `rgb(${mix(zero, r > 0 ? [240, 36, 60] : [58, 110, 235], r ? 0.18 + 0.82 * t : 0)})`;
+  }
+  const pct = r => (r > 0 ? '+' : r < 0 ? '−' : '') + Math.abs(r).toFixed(2) + '%';
+  const picked = {};
+
+  function drawMap(box) {
+    const m = heat && heat.data[box.dataset.m], map = box.querySelector('.tm-map');
+    const W = map.clientWidth, H = map.clientHeight;
+    if (!m || !W || !H) return;
+    const groups = m.sectors.map((name, k) => ({ name, rows: m.rows.filter(r => r[2] === k) }))
+      .map(g => ({ ...g, v: g.rows.reduce((a, r) => a + r[3], 0) })).filter(g => g.v > 0).sort((a, b) => b.v - a.v);
+    const frag = document.createDocumentFragment();
+    const put = (cls, b) => { const e = document.createElement('div'); e.className = cls;
+      e.style.cssText = `left:${b.x}px;top:${b.y}px;width:${b.w}px;height:${b.h}px`; frag.append(e); return e; };
+    squarify(groups, 0, 0, W, H).forEach(g => {
+      const head = g.h > 44 && g.w > 40 ? 14 : 0;
+      if (head) put('tm-sec', { x: g.x, y: g.y, w: g.w, h: head }).textContent = g.i.name;
+      const rows = g.i.rows.slice().sort((a, b) => b[3] - a[3]).map(r => ({ r, v: r[3] }));
+      squarify(rows, g.x, g.y + head, g.w, g.h - head).forEach(t => {
+        const r = t.i.r, e = put('tm-t' + (picked[box.dataset.m] === r[0] ? ' sel' : ''), t);
+        e.style.background = tileColor(r[5]); e.dataset.c = r[0];
+        e.title = `${r[1]} ${pct(r[5])}`;
+        /* 이름이 칸에 들어가는 크기로. 9px보다 작아지면 글자를 생략 */
+        const em = [...r[1]].reduce((a, c) => a + (c.charCodeAt(0) > 255 ? 1 : 0.62), 0);
+        const f = Math.min((t.w - 6) / Math.max(em, 4), (t.h - 4) / 2.4, 34);
+        if (f >= 9) { e.style.fontSize = f + 'px';
+          const n = document.createElement('span'), p = document.createElement('span');
+          n.textContent = r[1]; p.textContent = pct(r[5]); p.style.fontSize = '.88em'; e.append(n, p);
+        } else { const g1 = Math.min((t.w - 4) / Math.max(em, 1), (t.h - 3) / 1.2, 12); if (g1 >= 9) { e.style.fontSize = g1 + 'px'; e.textContent = r[1]; } }
+      });
+    });
+    map.replaceChildren(frag); drawHead(box, m);
+  }
+  function drawHead(box, m) {
+    const up = m.rows.filter(r => r[5] > 0).length, dn = m.rows.filter(r => r[5] < 0).length;
+    /* 전일 시가총액 기준 가중평균 */
+    const base = m.rows.reduce((a, r) => a + r[3] / (1 + r[5] / 100), 0), now = m.rows.reduce((a, r) => a + r[3], 0);
+    const avg = base ? (now / base - 1) * 100 : 0, c = v => v > 0 ? 'u' : v < 0 ? 'd' : '';
+    const s = m.rows.find(r => r[0] === picked[box.dataset.m]), head = box.querySelector('.tm-head');
+    head.innerHTML = `<b>${box.dataset.m.toUpperCase()} ${m.rows.length}</b><span class="${c(avg)}">${pct(avg)}</span>`
+      + `<span><span class="u">▲${up}</span> <span class="d">▼${dn}</span></span><span class="pick"></span>`;
+    if (s) { const p = head.querySelector('.pick'); p.textContent = `${s[1]} ${s[4].toLocaleString('ko-KR')}원 ${pct(s[5])}`; p.classList.add(c(s[5]) || 'pick'); }
+  }
+  const drawAll = () => document.querySelectorAll('.tm').forEach(drawMap);
+  const tmObserver = new ResizeObserver(es => es.forEach(e => drawMap(e.target.parentElement)));
+  document.querySelectorAll('.tm-map').forEach(el => {
+    tmObserver.observe(el);
+    el.addEventListener('click', e => { const t = e.target.closest('.tm-t'); if (!t) return;
+      const k = el.parentElement.dataset.m; picked[k] = picked[k] === t.dataset.c ? null : t.dataset.c; drawMap(el.parentElement); });
+  });
+
+  /* ---- 출처 창 ---- */
+  let fb = null;
+  function openSrc() { document.getElementById('src-dlg').showModal(); fillSrc(); }
+  function fillSrc() {
+    document.getElementById('src-state').textContent = srcError ? srcError
+      : !user ? '매매일지와 같은 구글 계정으로 로그인하면 노트북에서 받은 키움 시세를 볼 수 있습니다.'
+      : !heat ? '아직 노트북에서 받은 시세가 없습니다. 수집기를 실행해 주세요.'
+      : `노트북에서 마지막으로 받은 시각: ${heat.day} ${hhmm(heat.ts)}. '자동'은 노트북 시세가 끊기면 한경으로 바꿉니다.`;
+    document.querySelectorAll('#src-mode button').forEach(b => b.classList.toggle('on', b.dataset.mode === srcMode));
+    document.getElementById('src-login').textContent = user ? '로그아웃' : '로그인';
+    document.getElementById('src-code').style.display = user && !isMobile() ? '' : 'none';
+  }
+  document.querySelectorAll('#src-mode button').forEach(b => b.onclick = () => {
+    srcMode = b.dataset.mode; try { localStorage.setItem('sv-src', srcMode); } catch (e) {} applySource(); });
+  document.getElementById('src-login').onclick = () => fb && (user ? confirmOut() : fb.login());
+  /* 같은 주소를 쓰는 매매일지도 함께 로그아웃된다 */
+  function confirmOut() { const b = document.getElementById('src-login');
+    if (b.dataset.sure) { delete b.dataset.sure; fb.logout(); } else { b.dataset.sure = 1; b.textContent = '매매일지도 로그아웃'; setTimeout(() => { delete b.dataset.sure; }, 4000); } }
+  document.getElementById('src-code').onclick = async e => {
+    /* 이 코드로 본인 계정의 매매일지 데이터에 접근할 수 있으므로 수집기에만 붙여넣는다 */
+    try { await navigator.clipboard.writeText(user.refreshToken); e.target.textContent = '복사됨 · 수집기에만 붙여넣기'; }
+    catch (x) { e.target.textContent = '복사하지 못했습니다'; }
+  };
+  applySource();
+</script>
+
+<script type="module">
+  /* 매매일지와 같은 Firebase 프로젝트·같은 주소라 매매일지에 로그인돼 있으면 그대로 이어진다 */
+  const V = 'https://www.gstatic.com/firebasejs/10.12.2/';
+  try {
+    const [A, U, D] = await Promise.all(['app', 'auth', 'firestore'].map(n => import(V + 'firebase-' + n + '.js')));
+    const app = A.initializeApp({ apiKey:'AIzaSyA5IE4j6wvMUd0s0TyLeEOay22ypo83g4Q', authDomain:'trading-journal0.firebaseapp.com',
+      projectId:'trading-journal0', appId:'1:100499688630:web:adc3e5e1021966aa89ea17' });
+    const auth = U.getAuth(app), db = D.getFirestore(app); let off = null;
+    fb = { logout: () => U.signOut(auth),
+      login: () => U.signInWithPopup(auth, new U.GoogleAuthProvider()).catch(e => { srcError = '로그인하지 못했습니다: ' + e.code; applySource(); }) };
+    U.onAuthStateChanged(auth, u => {
+      user = u; srcError = ''; off && off(); off = null; heat = null;
+      if (u) off = D.onSnapshot(D.doc(db, 'journal', 'main', 'meta', 'heat'), d => {
+        try { const v = d.data(); heat = v ? { ts:Number(v.ts), day:v.day, closed:v.closed, data:JSON.parse(v.data) } : null; srcError = ''; }
+        catch (e) { heat = null; srcError = '받은 시세를 읽지 못했습니다.'; }
+        applySource();
+      }, e => { heat = null; srcError = '시세를 읽을 권한이 없습니다: ' + e.code; applySource(); });
+      applySource();
+    });
+  } catch (e) { srcError = '로그인 기능을 불러오지 못했습니다.'; applySource(); }
 </script>
 </body>
 </html>
