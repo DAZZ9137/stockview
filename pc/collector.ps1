@@ -27,7 +27,16 @@ function Num($v) { $n = 0.0; $s = ([string]$v) -replace '[,\s]', ''
 
 # ---- 공인 IP: 키움은 등록한 IP(최대 10개)에서만 인증된다 ----
 $script:ip = ''
-function Get-PublicIp { try { ([string](Invoke-RestMethod -Uri $IpUrl -TimeoutSec 10)).Trim() } catch { '' } }
+# 키움에는 IPv4(숫자 4묶음)만 등록할 수 있다. api.ipify.org는 IPv4만 알려 준다. IPv6가 오면 쓰지 않는다
+function Get-PublicIp {
+  try { $v = ([string](Invoke-RestMethod -Uri $IpUrl -TimeoutSec 10)).Trim() } catch { return '' }
+  if ($v -match '^\d{1,3}(\.\d{1,3}){3}$') { return $v }
+  Log "IPv4 주소를 확인하지 못했습니다(받은 값: $v)."; return ''
+}
+function Test-KiwoomIPv6 {
+  try { $a = @([Net.Dns]::GetHostAddresses(([Uri]$KiwoomUrl).Host) | Where-Object { $_.AddressFamily -eq 'InterNetworkV6' -and -not $_.ToString().StartsWith('64:ff9b:') }) } catch { return }
+  if ($a.Count) { Log '이 네트워크에서는 키움에 IPv6로 접속될 수 있습니다. 인증이 안 되면 이 문구를 알려 주세요.' }
+}
 function Watch-Ip {
   $now = Get-PublicIp; if (-not $now -or $now -eq $script:ip) { return }
   if ($script:ip) { Log "공인 IP가 바뀌었습니다: $($script:ip) -> $now" } else { Log "현재 공인 IP: $now" }
@@ -36,7 +45,7 @@ function Watch-Ip {
   Add-Content -Path (Join-Path $ConfigDir 'ip-log.txt') -Value ('{0}  {1}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $now) -Encoding UTF8
 }
 function Assert-Ip([string]$Msg) {
-  if ($Msg -match '80(10|40|50)|8103') { throw "등록되지 않은 IP입니다. 현재 IP $(Get-PublicIp)를 openapi.kiwoom.com > 계좌 App Key 관리 > IP 등록에 추가해 주세요. ($Msg)" }
+  if ($Msg -match '80(10|40|50)|8103') { throw "등록되지 않은 IP입니다. 현재 IP $(Get-PublicIp) 를 openapi.kiwoom.com > 계좌 App Key 관리 > IP 등록에 추가해 주세요. ($Msg)" }
 }
 
 # ---- 설정: Windows 사용자 계정으로 암호화해 이 컴퓨터에만 저장 ----
@@ -193,7 +202,7 @@ if ($Setup -or -not (Test-Path $ConfigFile)) { Read-Setup }
 $c = Get-Content $ConfigFile -Raw -Encoding UTF8 | ConvertFrom-Json
 $script:cfg = @{ appkey = (Unprotect $c.appkey); secret = (Unprotect $c.secret); link = (Unprotect $c.link) }
 if ($Once) { [void](Update-Heat); exit 0 }
-Watch-Ip
+Watch-Ip; Test-KiwoomIPv6
 Log "수집기를 시작합니다. 평일 09:00~15:35에 ${Every}초마다 갱신합니다. 이 창을 닫으면 멈춥니다."
 $doneDay = ''; $fails = 0; $idle = $false
 while ($true) {
