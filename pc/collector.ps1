@@ -9,6 +9,7 @@ param([switch]$Setup, [switch]$Once, [switch]$IpOnly, [int]$Every = 30, [int]$To
       [string]$IpUrl = 'https://api.ipify.org',
       [string]$ConfigDir = (Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'stockview'))
 $ErrorActionPreference = 'Stop'
+$Version = 4
 # PowerShell 5.1에서 배열이 {value,Count}로 저장되는 문제 방지
 Remove-TypeData -TypeName System.Array -ErrorAction SilentlyContinue
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
@@ -234,9 +235,10 @@ function Update-Heat {
   }
   if ($got -lt $codes.Count * 0.5) { throw "받은 시세가 너무 적습니다($got/$($codes.Count))." }
   $idx = Get-Index; if ($idx.Count) { $data['index'] = $idx }
+  $data['ver'] = $Version; if ($script:indexError) { $data['indexError'] = $script:indexError }
   $closed = ($day -ne $today) -or ($now.TimeOfDay -ge [TimeSpan]'15:32')
   Save-Heat $day $closed $data
-  Log ("{0}종목 갱신{1}" -f $got, $(if ($closed) { ' (장 마감 기준)' } else { '' }))
+  Log ("{0}종목 갱신, 지수 {1}{2}" -f $got, $(if ($idx.Count) { '정상' } else { '없음' }), $(if ($closed) { ' (장 마감 기준)' } else { '' }))
   return $closed
 }
 
@@ -247,13 +249,13 @@ if ($IpOnly) {
 }
 if ($Every -lt 15) { $Every = 15 }
 $mutex = New-Object Threading.Mutex($false, 'DazzStockviewCollector')
-if (-not $mutex.WaitOne(0)) { Write-Host '수집기가 이미 실행 중입니다.'; exit 1 }
+if (-not $mutex.WaitOne(0)) { Write-Host '이전 수집기가 아직 실행 중이라 새 수집기를 시작하지 못했습니다. 열려 있는 다른 수집기 창을 모두 닫고 start.bat을 다시 실행해 주세요.'; exit 1 }
 if ($Setup -or -not (Test-Path $ConfigFile)) { Read-Setup }
 $c = Get-Content $ConfigFile -Raw -Encoding UTF8 | ConvertFrom-Json
 $script:cfg = @{ appkey = (Unprotect $c.appkey); secret = (Unprotect $c.secret); link = (Unprotect $c.link) }
 if ($Once) { [void](Update-Heat); exit 0 }
 Initialize-Console; Watch-Ip; Test-KiwoomIPv6
-Log "수집기를 시작합니다. 평일 09:00~15:35에 ${Every}초마다 갱신합니다. 이 창을 닫으면 멈춥니다."
+Log "수집기 v${Version}을 시작합니다. 평일 09:00~15:35에 ${Every}초마다 갱신합니다. 이 창을 닫으면 멈춥니다."
 $doneDay = ''; $fails = 0; $idle = $false
 while ($true) {
   $now = KstNow; $today = $now.ToString('yyyy-MM-dd'); $t = $now.TimeOfDay

@@ -26,6 +26,7 @@
     }
     .ticker-wrap { flex-shrink:0; background:#000; border-bottom:1px solid var(--border); }
     .ticker-wrap > * { background:#000 !important; }
+    .ticker-wrap.thin { zoom:.7; }
 
     button { font:inherit; letter-spacing:inherit; color:inherit; }
     button:focus-visible { outline:2px solid var(--down); outline-offset:2px; }
@@ -193,6 +194,14 @@
   <tv-ticker-tape theme="dark"
     symbols="FOREXCOM:SPXUSD,CAPITALCOM:NAS100,CAPITALCOM:US30,BITSTAMP:BTCUSD,BITSTAMP:ETHUSD,TVC:GOLD,TVC:SILVER,BLACKBULL:WTI,PEPPERSTONE:VIX,FX_IDC:USDKRW">
   </tv-ticker-tape>
+  <script>
+    /* 폴드·태블릿: 차트를 빼고 한 줄로 낮춘다. 위젯이 뜨기 전에 정해야 해서 바로 실행 */
+    if (matchMedia('(max-width:1100px), (max-height:560px)').matches) {
+      const t = document.querySelector('tv-ticker-tape');
+      t.setAttribute('hide-chart', ''); t.setAttribute('item-size', 'compact');
+      t.parentElement.classList.add('thin');
+    }
+  </script>
 </div>
 
 <div class="tab-bar">
@@ -578,11 +587,18 @@
   /* ---- 출처 창 ---- */
   let fb = null;
   function openSrc() { document.getElementById('src-dlg').showModal(); fillSrc(); }
+  /* 지수가 안 나올 때 이유를 알려 준다 */
+  function indexNote() {
+    const d = heat.data;
+    return d.index ? `수집기 v${d.ver || 3}, 지수 정상.`
+      : d.indexError ? `수집기 v${d.ver}, 지수 오류: ${d.indexError}`
+      : '지수는 받지 못했습니다. 수집기를 v4로 바꾸면 이유가 여기에 나옵니다.';
+  }
   function fillSrc() {
     document.getElementById('src-state').textContent = srcError ? srcError
       : !user ? '매매일지와 같은 구글 계정으로 로그인하면 노트북에서 받은 키움 시세를 볼 수 있습니다.'
       : !heat ? '아직 노트북에서 받은 시세가 없습니다. 수집기를 실행해 주세요.'
-      : heatFresh() ? `노트북에서 받은 시각: ${heat.day} ${hhmm(heat.ts)}. '자동'은 노트북 시세가 끊기면 한경으로 바꿉니다.`
+      : heatFresh() ? `노트북에서 받은 시각: ${heat.day} ${hhmm(heat.ts)}. '자동'은 노트북 시세가 끊기면 한경으로 바꿉니다. ` + indexNote()
       : `노트북 시세가 ${heat.day} ${hhmm(heat.ts)}에 끊겨 한경 시세를 보여 드립니다. 노트북에서 start.bat을 실행하면 키움으로 돌아옵니다.`;
     document.querySelectorAll('#src-mode button').forEach(b => b.classList.toggle('on', b.dataset.mode === srcMode));
     document.getElementById('src-login').textContent = user ? '로그아웃' : '로그인';
