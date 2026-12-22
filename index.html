@@ -201,7 +201,7 @@
   <h2>국내 시세 출처</h2>
   <p id="src-state"></p>
   <div class="row" id="src-mode">
-    <button data-mode="auto">자동</button><button data-mode="own">키움</button><button data-mode="hk">한경</button>
+    <button data-mode="auto">자동</button><button data-mode="hk">한경</button>
   </div>
   <div class="row"><button id="src-login">로그인</button><button id="src-code">연결 코드 복사</button></div>
   <div class="row" style="margin:0"><button onclick="this.closest('dialog').close()">닫기</button></div>
@@ -318,7 +318,7 @@
   const STALE_MS = 3 * 60e3;          /* 장중에 이만큼 갱신이 없으면 노트북이 꺼진 것으로 본다 */
   const KST = 9 * 3600e3;
   let heat = null, user = null, srcError = '', lastDrawn = '';
-  let srcMode = 'auto'; try { srcMode = localStorage.getItem('sv-src') || 'auto'; } catch (e) {}
+  let srcMode = 'auto'; try { if (localStorage.getItem('sv-src') === 'hk') srcMode = 'hk'; } catch (e) {}
 
   const hhmm = ms => new Date(ms + KST).toISOString().slice(11, 16);
   /* 마감 시세는 다음 평일 09:00까지 유효 */
@@ -331,13 +331,13 @@
 
   function applySource() {
     const fresh = heatFresh();
-    const own = !!heat && (srcMode === 'own' || (srcMode === 'auto' && fresh));
+    const own = srcMode === 'auto' && fresh;   /* 끊긴 시세는 어떤 경우에도 보여 주지 않는다 */
     document.getElementById('panel-kr').classList.toggle('own', own);
     const label = !own ? '한경 · 20분 지연'
       : heat.closed ? `키움 · ${heat.day.slice(5).replace('-', '/')} 종가`
-      : `키움 · ${hhmm(heat.ts)}${fresh ? '' : ' (멈춤)'}`;
+      : `키움 · ${hhmm(heat.ts)}`;
     document.querySelectorAll('.src').forEach(b => {
-      b.classList.toggle('live', own && fresh);
+      b.classList.toggle('live', own);
       b.querySelector('span').textContent = label;
     });
     if (own && lastDrawn !== heat.ts) { lastDrawn = heat.ts; drawAll(); }
@@ -426,7 +426,8 @@
     document.getElementById('src-state').textContent = srcError ? srcError
       : !user ? '매매일지와 같은 구글 계정으로 로그인하면 노트북에서 받은 키움 시세를 볼 수 있습니다.'
       : !heat ? '아직 노트북에서 받은 시세가 없습니다. 수집기를 실행해 주세요.'
-      : `노트북에서 마지막으로 받은 시각: ${heat.day} ${hhmm(heat.ts)}. '자동'은 노트북 시세가 끊기면 한경으로 바꿉니다.`;
+      : heatFresh() ? `노트북에서 받은 시각: ${heat.day} ${hhmm(heat.ts)}. '자동'은 노트북 시세가 끊기면 한경으로 바꿉니다.`
+      : `노트북 시세가 ${heat.day} ${hhmm(heat.ts)}에 끊겨 한경 시세를 보여 드립니다. 노트북에서 start.bat을 실행하면 키움으로 돌아옵니다.`;
     document.querySelectorAll('#src-mode button').forEach(b => b.classList.toggle('on', b.dataset.mode === srcMode));
     document.getElementById('src-login').textContent = user ? '로그아웃' : '로그인';
     document.getElementById('src-code').style.display = user && !isMobile() ? '' : 'none';

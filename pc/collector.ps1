@@ -20,7 +20,41 @@ $FbKey = 'AIzaSyA5IE4j6wvMUd0s0TyLeEOay22ypo83g4Q'
 $FbDoc = '/v1/projects/trading-journal0/databases/(default)/documents/journal/main/meta/heat'
 $ConfigFile = Join-Path $ConfigDir 'config.json'
 
-function Log([string]$m) { Write-Host ('[{0}] {1}' -f (Get-Date -Format 'HH:mm:ss'), $m) }
+$LogFile = Join-Path $ConfigDir 'collector-log.txt'
+function Log([string]$m) {
+  Write-Host ('[{0}] {1}' -f (Get-Date -Format 'HH:mm:ss'), $m)
+  # 창을 닫은 뒤에도 멈춘 이유를 알 수 있도록 남긴다(1MB를 넘으면 새로 시작)
+  try {
+    if (-not (Test-Path $ConfigDir)) { New-Item -ItemType Directory -Path $ConfigDir | Out-Null }
+    if ((Test-Path $LogFile) -and (Get-Item $LogFile).Length -gt 1MB) { Remove-Item $LogFile }
+    Add-Content -Path $LogFile -Value ('{0}  {1}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $m) -Encoding UTF8
+  } catch { }
+}
+# 창을 클릭하면 '선택' 상태가 되어 실행이 멈추는 기능(빠른 편집)을 끄고, 장중에는 자동 절전을 막는다
+$script:native = $null
+function Initialize-Console {
+  try {
+    $script:native = Add-Type -Name Native -Namespace Stockview -PassThru -MemberDefinition @'
+[DllImport("kernel32.dll")] public static extern IntPtr GetStdHandle(int n);
+[DllImport("kernel32.dll")] public static extern bool GetConsoleMode(IntPtr h, out uint m);
+[DllImport("kernel32.dll")] public static extern bool SetConsoleMode(IntPtr h, uint m);
+[DllImport("kernel32.dll")] public static extern uint SetThreadExecutionState(uint f);
+'@
+    $h = $script:native::GetStdHandle(-10); $m = [uint32]0
+    # 0x40 = 빠른 편집, 0x80 = 확장 플래그
+    if ($script:native::GetConsoleMode($h, [ref]$m)) { [void]$script:native::SetConsoleMode($h, [uint32](($m -band 4294967231) -bor 0x80)) }
+  } catch { $script:native = $null }
+}
+function Set-Awake([bool]$On) {
+  if (-not $script:native) { return }
+  try { [void]$script:native::SetThreadExecutionState([uint32]$(if ($On) { 2147483649 } else { 2147483648 })) } catch { }
+}
+# 쉬는 시간이 예정보다 훨씬 길었다면 그 사이 컴퓨터가 절전 상태였던 것이다
+function Rest([double]$Sec) {
+  if ($Sec -le 0) { return }
+  $from = Get-Date; Start-Sleep -Milliseconds ([int]($Sec * 1000))
+  if (((Get-Date) - $from).TotalSeconds -gt $Sec + 60) { Log ('{0:HH:mm:ss}부터 멈춰 있었습니다. 노트북이 절전 상태였던 것으로 보입니다.' -f $from) }
+}
 function KstNow { [DateTime]::UtcNow.AddHours(9) }
 function Num($v) { $n = 0.0; $s = ([string]$v) -replace '[,\s]', ''
   if ([double]::TryParse($s, [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$n)) { $n } else { 0.0 } }
@@ -202,7 +236,7 @@ if ($Setup -or -not (Test-Path $ConfigFile)) { Read-Setup }
 $c = Get-Content $ConfigFile -Raw -Encoding UTF8 | ConvertFrom-Json
 $script:cfg = @{ appkey = (Unprotect $c.appkey); secret = (Unprotect $c.secret); link = (Unprotect $c.link) }
 if ($Once) { [void](Update-Heat); exit 0 }
-Watch-Ip; Test-KiwoomIPv6
+Initialize-Console; Watch-Ip; Test-KiwoomIPv6
 Log "수집기를 시작합니다. 평일 09:00~15:35에 ${Every}초마다 갱신합니다. 이 창을 닫으면 멈춥니다."
 $doneDay = ''; $fails = 0; $idle = $false
 while ($true) {
@@ -210,11 +244,11 @@ while ($true) {
   $weekday = $now.DayOfWeek -ne 'Saturday' -and $now.DayOfWeek -ne 'Sunday'
   # 장 시작 전에는 쉬고, 마감 뒤에는 종가를 한 번만 올린다(마감 뒤에 켜도 동일)
   if (-not $weekday -or $t -lt [TimeSpan]'09:00' -or $doneDay -eq $today) {
-    if (-not $idle) { Log '장 시간이 아니어서 대기합니다.'; $idle = $true }
-    Start-Sleep -Seconds 30; continue
+    if (-not $idle) { Log '장 시간이 아니어서 대기합니다.'; $idle = $true; Set-Awake $false }
+    Rest 30; continue
   }
-  $idle = $false; $began = [DateTime]::UtcNow; $pause = $Every
+  $idle = $false; Set-Awake $true; $began = [DateTime]::UtcNow; $pause = $Every
   try { $closed = Update-Heat; $fails = 0; if ($closed) { $doneDay = $today } }
-  catch { $fails++; Watch-Ip; Log "오류: $($_.Exception.Message)"; $pause = [Math]::Min(300, $Every * [Math]::Pow(2, [Math]::Min($fails, 4))) }
-  $left = $pause - ([DateTime]::UtcNow - $began).TotalSeconds; if ($left -gt 0) { Start-Sleep -Milliseconds ([int]($left * 1000)) }
+  catch { $fails++; Log "오류: $($_.Exception.Message)"; try { Watch-Ip } catch { }; $pause = [Math]::Min(300, $Every * [Math]::Pow(2, [Math]::Min($fails, 4))) }
+  Rest ($pause - ([DateTime]::UtcNow - $began).TotalSeconds)
 }
