@@ -3,68 +3,46 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0b0e14" />
   <title>DAZZ 시세판</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
   <style>
     * { margin:0; padding:0; box-sizing:border-box; }
     :root {
-      --bg: #0d1117;
-      --bg-card: #161b22;
-      --border: #30363d;
-      --text-muted: #7d8590;
-      --c1: #3fb950;
-      --c2: #58a6ff;
+      --bg:#0b0e14; --card:#121620; --raise:#1b2130; --line:#232a39;
+      --text:#eef1f7; --sub:#98a2b5; --up:#ff6f73; --down:#7aa5ff; --live:#3ecf8e;
+      --bg-card:var(--card); --border:var(--line);
     }
     html, body { height:100%; height:100dvh; overflow:hidden; }
     body {
       background: var(--bg);
-      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', sans-serif;
+      color:var(--text); font-variant-numeric:tabular-nums; letter-spacing:-.01em;
+      font-family:'Pretendard Variable', Pretendard, -apple-system, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
       display: flex;
       flex-direction: column;
     }
     .ticker-wrap { flex-shrink:0; background:#000; border-bottom:1px solid var(--border); }
     .ticker-wrap > * { background:#000 !important; }
 
-    .tab-bar {
-      flex-shrink:0; display:flex; align-items:stretch;
-      background:var(--bg-card); border-bottom:1px solid var(--border);
-      height:32px; padding:0 6px; gap:2px;
-    }
-    .tab-btn {
-      display:flex; align-items:center; gap:5px; padding:0 12px;
-      font-size:12px; font-weight:700; color:var(--text-muted);
-      background:none; border:none; border-bottom:2px solid transparent;
-      margin-bottom:-1px; cursor:pointer;
-      transition:color 0.15s, background 0.15s, border-color 0.15s;
-      border-radius:3px 3px 0 0; white-space:nowrap;
-    }
-    .tab-btn:hover { background:rgba(255,255,255,0.04); color:#e6edf3; }
-    .tab-num {
-      font-size:9px; font-weight:700; padding:1px 4px; border-radius:3px;
-      background:rgba(255,255,255,0.08); color:var(--text-muted);
-    }
-    #btn-kr.on { color:var(--c1); border-bottom-color:var(--c1); background:rgba(63,185,80,0.07); }
-    #btn-kr.on .tab-num { background:rgba(63,185,80,0.2); color:var(--c1); }
-    #btn-us.on { color:var(--c2); border-bottom-color:var(--c2); background:rgba(88,166,255,0.07); }
-    #btn-us.on .tab-num { background:rgba(88,166,255,0.2); color:var(--c2); }
+    button { font:inherit; letter-spacing:inherit; color:inherit; }
+    button:focus-visible { outline:2px solid var(--down); outline-offset:2px; }
 
-    .sub-tab-bar {
-      display:none; flex-shrink:0; background:var(--bg);
-      border-bottom:1px solid var(--border); height:28px; padding:0 6px;
-    }
+    .tab-bar { flex-shrink:0; display:flex; align-items:center; gap:14px; height:48px; padding:0 16px; background:var(--bg); }
+    .brand { font-size:15px; font-weight:800; white-space:nowrap; }
+    .seg { display:flex; padding:3px; border-radius:10px; background:var(--card); }
+    .seg button { height:28px; padding:0 14px; border:0; border-radius:7px; background:none; color:var(--sub);
+      font-size:13px; font-weight:700; white-space:nowrap; cursor:pointer; }
+    .seg button:hover { color:var(--text); }
+    .seg button.on { background:var(--raise); color:var(--text); }
+    .out { display:flex; gap:12px; }
+    .out button { border:0; background:none; color:var(--sub); font-size:12.5px; font-weight:600; white-space:nowrap; cursor:pointer; height:32px; }
+    .out button:hover { color:var(--text); }
+
+    .sub-tab-bar { display:none; flex-shrink:0; align-items:center; gap:10px; height:42px; padding:0 12px 6px; background:var(--bg); }
     .sub-tab-bar.show { display:flex; }
-    .sub-tab-btn {
-      display:inline-flex; align-items:center; padding:0 14px; height:100%;
-      font-size:11px; font-weight:600; color:var(--text-muted);
-      background:none; border:none; border-bottom:2px solid transparent;
-      margin-bottom:-1px; cursor:pointer;
-    }
-    .sub-tab-btn.on { color:var(--c1); border-bottom-color:var(--c1); }
 
     .tab-spacer { flex:1; }
-    #clock {
-      display:flex; align-items:center; font-size:10px; color:var(--text-muted);
-      font-variant-numeric:tabular-nums; white-space:nowrap; padding-right:4px;
-    }
+    #clock { font-size:12px; color:var(--sub); white-space:nowrap; }
 
     .tab-panel { display:none; flex:1; min-height:0; }
     .tab-panel.on { display:flex; }
@@ -77,9 +55,6 @@
     .heatmap-panel:last-child { border-right:none; }
     .heatmap-inner { flex:1; min-height:0; position:relative; overflow:hidden; }
 
-    .tab-btn.live { color:#f0b429; }
-    .tab-btn.live:hover { background:rgba(240,180,41,0.08); color:#f7c948; }
-
     .heatmap-inner iframe {
       position:absolute; border:none; display:block;
       top:0; left:0; width:100%; height:100%;
@@ -88,45 +63,110 @@
     #panel-kr .heatmap-inner { background:#262931; }
     #panel-kr.touch .heatmap-inner { background:#fff; }
 
-    @media (max-width:768px) {
-      .ticker-wrap { display:none; }
-      .tab-bar { height:30px; }
-      .tab-btn { padding:0 9px; gap:4px; }
-      #panel-kr .heatmap-area { position:relative; }
-      #panel-kr .heatmap-panel {
-        position:absolute; inset:0; display:none; border:none;
-      }
-      #panel-kr .heatmap-panel.active { display:flex; }
-    }
-    @media (max-width:420px) {
-      #clock { display:none; }
-      .tab-btn { padding:0 7px; }
-    }
-
     /* ---- 직접 그린 국내 히트맵(키움 시세) ---- */
-    .tm { display:none; flex:1; min-height:0; flex-direction:column; background:#1b1e25; }
+    #panel-kr.own .heatmap-area { gap:12px; padding:0 12px 12px; }
+    #panel-kr.own .heatmap-panel { border:1px solid var(--line); border-radius:14px; background:var(--card); overflow:hidden; }
+    .tm { display:none; flex:1; min-height:0; flex-direction:column; container-type:inline-size; }
     #panel-kr.own .tm { display:flex; }
     #panel-kr.own .heatmap-inner { display:none; }
-    .tm-head { flex-shrink:0; display:flex; align-items:center; gap:10px; height:26px; padding:0 8px;
-      font-size:11.5px; color:#c9d1d9; white-space:nowrap; overflow:hidden; }
-    .tm-head b { font-size:12px; color:#fff; }
-    .tm-head .u { color:#ff6b78; } .tm-head .d { color:#7fa6ff; }
-    .tm-head .pick { margin-left:auto; overflow:hidden; text-overflow:ellipsis; }
-    .tm-map { flex:1; min-height:0; position:relative; overflow:hidden; }
-    .tm-sec { position:absolute; overflow:hidden; font-size:10px; line-height:14px; padding-left:3px; color:#9aa4b2; white-space:nowrap; }
-    .tm-t { position:absolute; display:flex; flex-direction:column; align-items:center; justify-content:center;
-      overflow:hidden; color:#fff; text-align:center; line-height:1.18; font-weight:700; white-space:nowrap;
-      border:1px solid #1b1e25; cursor:pointer; text-shadow:0 1px 1px rgba(0,0,0,.35); }
-    .tm-t.sel { outline:2px solid #fff; outline-offset:-2px; z-index:1; }
 
-    .src { display:inline-flex; align-items:center; gap:5px; align-self:center; height:20px; padding:0 8px; margin:0 6px;
-      border:1px solid var(--border); border-radius:10px; background:none; color:var(--text-muted);
-      font-size:10.5px; font-weight:600; white-space:nowrap; cursor:pointer; }
-    .src i { width:6px; height:6px; border-radius:50%; background:#8b949e; }
-    .src.live i { background:#3fb950; }
+    .tm-head { flex-shrink:0; display:flex; align-items:center; gap:24px; padding:14px 16px 10px; }
+    .tm-name { font-size:17px; font-weight:800; white-space:nowrap; }
+    .tm-name em { font-style:normal; font-size:22px; margin-left:8px; }
+    .tm-name small { font-size:13px; font-weight:700; margin-left:7px; }
+    .avgs { display:flex; gap:16px; font-size:11.5px; color:var(--sub); text-align:right; white-space:nowrap; }
+    .avgs b { display:block; margin-top:2px; font-size:14px; }
+    .u { color:var(--up); } .d { color:var(--down); }
+    .breadth { flex:1; min-width:0; font-size:12px; color:var(--sub); }
+    .breadth p { white-space:nowrap; display:flex; justify-content:space-between; margin-bottom:6px; }
+    .breadth p b { margin-left:4px; }
+    .breadth div { display:flex; gap:2px; height:5px; }
+    .breadth i { border-radius:3px; min-width:2px; }
+    .tm-size { padding:2px; border-radius:8px; background:var(--bg); }
+    .tm-size button { height:26px; padding:0 10px; font-size:12px; border-radius:6px; }
+
+    .chips { flex-shrink:0; display:flex; gap:6px; padding:0 16px 12px; overflow-x:auto; scrollbar-width:none; }
+    .chips::-webkit-scrollbar { display:none; }
+    .chips button { flex-shrink:0; height:28px; padding:0 11px; border:1px solid var(--line); border-radius:8px; background:none;
+      color:var(--sub); font-size:12px; font-weight:600; white-space:nowrap; cursor:pointer; }
+    .chips button:hover { border-color:#3a4560; color:var(--text); }
+    .chips button.on { background:var(--text); border-color:var(--text); color:var(--bg); }
+
+    .tm-map { flex:1; min-height:0; position:relative; overflow:hidden; margin:0 12px; }
+    .tm-sec { position:absolute; display:flex; gap:5px; align-items:center; overflow:hidden; padding-left:2px;
+      font-size:11.5px; font-weight:600; color:#c6cedd; white-space:nowrap; }
+    .tm-sec span { overflow:hidden; text-overflow:ellipsis; }
+    .tm-t { position:absolute; display:flex; flex-direction:column; align-items:center; justify-content:center;
+      overflow:hidden; color:#fff; text-align:center; line-height:1.25; white-space:nowrap; cursor:pointer;
+      font-weight:700; border-radius:2px; transition:background-color .4s; }
+    .tm-t span:nth-child(2) { font-size:.76em; font-weight:600; }
+    .tm-t span:nth-child(3) { font-size:.6em; font-weight:500; opacity:.8; }
+    .tm-t:hover, .tm-t.sel { box-shadow:inset 0 0 0 2px #fff; z-index:1; }
+
+    .legend { flex-shrink:0; display:flex; align-items:center; gap:12px; padding:10px 14px 12px; font-size:11.5px; color:var(--sub); white-space:nowrap; overflow:hidden; }
+    .legend div { display:flex; border-radius:5px; overflow:hidden; }
+    .legend i { font-style:normal; width:34px; line-height:18px; text-align:center; color:#fff; font-size:10.5px; font-weight:600; }
+
+    .lists { display:none; flex-shrink:0; border-top:1px solid var(--line); }
+    .lists section { flex:1; min-width:0; padding:12px 16px 14px; }
+    .lists section + section { border-left:1px solid var(--line); }
+    .lists h3 { font-size:13px; margin-bottom:4px; }
+    .lists button { display:flex; align-items:center; gap:10px; width:100%; height:28px; border:0; background:none; font-size:13px; cursor:pointer; text-align:left; }
+    .lists button:hover span { color:var(--text); }
+    .lists span { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#c6cedd; font-weight:500; }
+    .lists small { color:var(--sub); font-size:12px; }
+    .lists b { width:62px; text-align:right; font-weight:700; }
+    @media (min-width:769px) and (min-height:1000px) { .lists { display:flex; } }
+    @container (max-width:620px) {
+      .tm-head { flex-wrap:wrap; gap:10px 14px; }
+      .tm-name { font-size:16px; } .tm-name em { font-size:19px; margin-left:6px; } .tm-name small { font-size:12px; margin-left:5px; }
+      .tm-size { margin-left:auto; } .tm-size button { padding:0 7px; }
+      .avgs { order:3; gap:12px; text-align:left; } .breadth { order:4; flex:1 0 140px; }
+      .breadth p span:nth-child(2) { display:none; }
+      .lists section:first-child { display:none; } .lists section:nth-child(2) { border-left:0; }
+      .legend span { display:none; }
+    }
+
+    @container (max-width:370px) {
+      .tm-head { column-gap:8px; } .tm-name { font-size:15px; } .tm-name em { font-size:17px; } .tm-name small { font-size:11px; letter-spacing:-.03em; }
+      .tm-size button { padding:0 5px; }
+    }
+
+    #tip { position:fixed; z-index:5; display:none; min-width:190px; padding:12px 14px; border:1px solid #3a4560; border-radius:10px;
+      background:#171c28; box-shadow:0 10px 30px rgba(0,0,0,.45); font-size:12.5px; pointer-events:none; }
+    #tip h4 { font-size:14.5px; } #tip small { color:var(--sub); font-weight:500; }
+    #tip strong { display:block; margin:4px 0 8px; font-size:17px; }
+    #tip p { display:flex; justify-content:space-between; gap:20px; line-height:1.7; color:var(--sub); } #tip p b { color:var(--text); font-weight:600; }
+
+    .src { display:inline-flex; align-items:center; gap:7px; height:30px; padding:0 12px; border:1px solid var(--line); border-radius:15px;
+      background:none; color:var(--text); font-size:12px; font-weight:600; white-space:nowrap; cursor:pointer; }
+    .src i { width:7px; height:7px; border-radius:50%; background:var(--sub); }
+    .src.live i { background:var(--live); }
     .sub-tab-bar .src { margin-left:auto; }
     .tab-bar .src { display:none; }
     @media (min-width:769px) { .tab-bar .src { display:inline-flex; } }
+
+    @media (max-width:768px) {
+      .ticker-wrap { display:none; }
+      .tab-bar { gap:10px; padding:0 12px; }
+      #clock { display:none; }
+      #panel-kr .heatmap-area { position:relative; }
+      #panel-kr .heatmap-panel { position:absolute; inset:0; display:none; border:none; }
+      #panel-kr .heatmap-panel.active { display:flex; }
+      #panel-kr.own .heatmap-area { padding:0; }
+      #panel-kr.own .heatmap-panel { border:0; border-radius:0; background:var(--bg); }
+      /* 폰: 지도 아래로 순위 목록이 이어지고 화면을 내려서 본다 */
+      .tm { overflow-y:auto; }
+      .tm-head { padding:6px 14px 12px; }
+      .chips { padding:0 14px 10px; }
+      .tm-map { flex:none; height:max(400px, calc(100dvh - 292px)); margin:0 8px; }
+      .lists { display:block; }
+      .lists section, .lists section:first-child { display:block; border-left:0; }
+      .lists section + section { border-left:0; border-top:1px solid var(--line); }
+      .lists button { height:38px; font-size:14px; }
+    }
+    @media (max-width:374px) { .brand { display:none; } }
+    @media (prefers-reduced-motion:reduce) { .tm-t { transition:none; } }
 
     dialog { margin:auto; width:min(360px,calc(100vw - 32px)); padding:18px; border:1px solid var(--border); border-radius:12px;
       background:var(--bg-card); color:#e6edf3; font-size:13px; line-height:1.55; }
@@ -135,7 +175,7 @@
     dialog p { color:#9aa4b2; margin-bottom:12px; }
     dialog .row { display:flex; gap:6px; margin-bottom:12px; }
     dialog button { flex:1; height:34px; border:1px solid var(--border); border-radius:8px; background:#21262d; color:#e6edf3; font-size:12.5px; font-weight:600; cursor:pointer; }
-    dialog button.on { border-color:var(--c2); color:var(--c2); }
+    dialog button.on { border-color:var(--down); color:var(--down); }
   </style>
 </head>
 <body>
@@ -148,18 +188,15 @@
 </div>
 
 <div class="tab-bar">
-  <button class="tab-btn on" id="btn-kr" onclick="showMain('kr')">
-    <span class="tab-num">01</span> KR
-  </button>
-  <button class="tab-btn" id="btn-us" onclick="showMain('us')">
-    <span class="tab-num">02</span> US
-  </button>
-  <button class="tab-btn live" id="btn-kr-live" onclick="openLive('kr')">
-    <span class="tab-num">03</span> KR실시간
-  </button>
-  <button class="tab-btn live" id="btn-us-live" onclick="openLive('us')">
-    <span class="tab-num">04</span> US실시간
-  </button>
+  <div class="brand">DAZZ 시세판</div>
+  <div class="seg">
+    <button class="on" id="btn-kr" onclick="showMain('kr')">국내</button>
+    <button id="btn-us" onclick="showMain('us')">미국</button>
+  </div>
+  <div class="out">
+    <button onclick="openLive('kr')" title="야선지지 히트맵을 새 탭으로 열기">야선 ↗</button>
+    <button onclick="openLive('us')" title="트레이딩뷰 히트맵을 새 탭으로 열기">US실시간 ↗</button>
+  </div>
   <div class="tab-spacer"></div>
   <button class="src" onclick="openSrc()"><i></i><span></span></button>
   <div id="clock"></div>
@@ -175,13 +212,15 @@
       <div class="heatmap-inner">
         <iframe id="iframe-kospi" data-src="https://markets.hankyung.com/marketmap/kospi" title="KOSPI 마켓맵"></iframe>
       </div>
-      <div class="tm" data-m="kospi"><div class="tm-head"></div><div class="tm-map"></div></div>
+      <div class="tm" data-m="kospi"><div class="tm-head"></div><div class="chips"></div><div class="tm-map"></div>
+        <div class="legend"></div><div class="lists"></div></div>
     </div>
     <div class="heatmap-panel" id="panel-kosdaq">
       <div class="heatmap-inner">
         <iframe id="iframe-kosdaq" data-src="https://markets.hankyung.com/marketmap/kosdaq" title="KOSDAQ 마켓맵"></iframe>
       </div>
-      <div class="tm" data-m="kosdaq"><div class="tm-head"></div><div class="tm-map"></div></div>
+      <div class="tm" data-m="kosdaq"><div class="tm-head"></div><div class="chips"></div><div class="tm-map"></div>
+        <div class="legend"></div><div class="lists"></div></div>
     </div>
   </div>
 </div>
@@ -196,6 +235,8 @@
     </div>
   </div>
 </div>
+
+<div id="tip"></div>
 
 <dialog id="src-dlg">
   <h2>국내 시세 출처</h2>
@@ -212,8 +253,8 @@
 
   const SUB_TABS = {
     kr: [
-      { id:'kospi',  label:'KOSPI'    },
-      { id:'kosdaq', label:'KOSDAQ'   }
+      { id:'kospi',  label:'코스피'   },
+      { id:'kosdaq', label:'코스닥'  }
     ]
     /* US는 단일 화면, 실시간은 별도 탭(04)에서 새창으로 처리 */
   };
@@ -227,14 +268,14 @@
 
   function renderSubTabs(mainId) {
     const bar = document.getElementById('sub-tab-bar');
-    bar.innerHTML = '';
+    bar.innerHTML = '<div class="seg"></div>';
     SUB_TABS[mainId].forEach((t,i) => {
       const btn = document.createElement('button');
-      btn.className = 'sub-tab-btn' + (i===0 ? ' on' : '');
+      btn.className = i===0 ? 'on' : '';
       btn.id = 'sub-'+t.id;
       btn.textContent = t.label;
       btn.onclick = () => showSub(mainId, t.id);
-      bar.appendChild(btn);
+      bar.firstChild.appendChild(btn);
     });
     bar.insertAdjacentHTML('beforeend', '<button class="src" onclick="openSrc()"><i></i><span></span></button>');
     if (window.applySource) applySource();
@@ -365,59 +406,145 @@
     }
     return out;
   }
+  /* 등락률 ±5%에서 가장 진해지는 색. 0%는 배경에 가까운 회색 */
   function tileColor(r) {
-    const mix = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
-    const t = Math.min(Math.abs(r) / 3, 1), zero = [66, 72, 84];
-    return `rgb(${mix(zero, r > 0 ? [240, 36, 60] : [58, 110, 235], r ? 0.18 + 0.82 * t : 0)})`;
+    const t = Math.pow(Math.min(Math.abs(r) / 5, 1), 0.75), zero = [40, 46, 60], to = r > 0 ? [205, 58, 66] : [54, 98, 204];
+    return `rgb(${zero.map((v, i) => Math.round(v + (to[i] - v) * t))})`;
   }
-  const pct = r => (r > 0 ? '+' : r < 0 ? '−' : '') + Math.abs(r).toFixed(2) + '%';
-  const picked = {};
+  const pct = r => { const v = Math.abs(r).toFixed(2); return (v === '0.00' ? '' : r > 0 ? '+' : '−') + v + '%'; };
+  const cls = v => v >= 0.005 ? 'u' : v <= -0.005 ? 'd' : '';
+  const esc = t => String(t).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
+  const won = v => v.toLocaleString('ko-KR');
+  const capText = e => e >= 1e4 ? `${(e / 1e4).toFixed(e >= 1e5 ? 0 : 1)}조원` : `${won(e)}억원`;   /* 시총 단위: 억원 */
+  /* 전일 시가총액 기준 가중평균 */
+  const avgOf = rows => { const now = rows.reduce((a, r) => a + r[3], 0), base = rows.reduce((a, r) => a + r[3] / (1 + r[5] / 100), 0);
+    return base ? (now / base - 1) * 100 : 0; };
+  const sector = {};                    /* 시장별로 고른 업종 이름 */
+  let count = 100; try { if (localStorage.getItem('sv-count') === '200') count = 200; } catch (e) {}
 
-  function drawMap(box) {
-    const m = heat && heat.data[box.dataset.m], map = box.querySelector('.tm-map');
+  /* 업종 세분화: 키움 업종은 '전기/전자'처럼 넓어서 대표 종목을 직접 나눈다. 여기 없는 종목은 키움 업종을 그대로 쓴다 */
+  const THEMES = {
+    '반도체': '삼성전자,삼성전자우,SK하이닉스,한미반도체,DB하이텍,케이씨텍,주성엔지니어링,이오테크닉스,원익IPS,HPSP,피에스케이홀딩스,피에스케이,테스,유진테크,와이씨,테크윙,브이엠,코미코,GST,엑시콘,프로텍,예스티,네오셈,코세스,뉴파워프라즈마,기가비스,심텍,리노공업,제주반도체,파두,하나마이크론,SFA반도체,하나머티리얼즈,미코,샘씨엔에스,티에프이,에스앤에스텍,에프에스티,아이씨티케이,타이거일렉,네패스,가온칩스,동운아나텍,월덱스,두산테스나,세미파이브,ISC,솔브레인,동진쎄미켐,이엔에프테크놀로지,원익머트리얼즈,엘티씨,레이크머티리얼즈,티에스이,티씨케이,원익QnC',
+    '2차전지': 'LG에너지솔루션,삼성SDI,포스코퓨처엠,엘앤에프,에코프로머티,롯데에너지머티리얼즈,SK이노베이션,에코프로,에코프로비엠,대주전자재료,나노신소재,피엔티',
+    '조선·방산': 'HD현대중공업,한화오션,삼성중공업,HD한국조선해양,대한조선,한화엔진,HD현대마린엔진,HD현대마린솔루션,한화에어로스페이스,한국항공우주,현대로템,한화시스템,LIG디펜스앤에어로스페이스',
+    '자동차': '현대차,현대차우,현대차2우B,기아,현대모비스,에스엘,HL만도,현대위아,한온시스템,한국타이어앤테크놀로지,금호타이어,DN오토모티브,성우하이텍',
+    '바이오': 'SK바이오팜,삼성에피스홀딩스,한미사이언스,알테오젠,보로노이,올릭스,리가켐바이오,메지온,디앤디파마텍,에임드바이오,프로티나,큐리언트,알지노믹스,지아이이노베이션,온코닉테라퓨틱스,에이프릴바이오,페니트리움바이오,쓰리빌리언,현대바이오',
+    '전력기기': 'LS ELECTRIC,효성중공업,HD현대일렉트릭,산일전기,일진전기,가온전선,대한전선,LS에코에너지,제룡전기',
+    '에너지': '두산에너빌리티,한전기술,한전KPS,두산퓨얼셀,한국전력,한국가스공사,SK가스,S-Oil,비에이치아이,우리기술',
+    '로봇': '레인보우로보틱스,로보티즈,휴림로봇,유일로보틱스,로보스타,뉴로메카,하이젠알앤엠,클로봇,두산로보틱스,에스피지',
+    '게임·엔터': '크래프톤,NC,넷마블,시프트업,더블유게임즈,펄어비스,카카오게임즈,위메이드,넥슨게임즈,하이브,에스엠,JYP Ent.,CJ ENM,스튜디오드래곤,와이지엔터테인먼트,디어유',
+    '화장품': '에이피알,아모레퍼시픽,LG생활건강,코스맥스,한국콜마,달바글로벌,실리콘투,코스메카코리아,펌텍코리아',
+    '지주': 'SK스퀘어,SK,LG,HD현대,한진칼,LS,GS,CJ,OCI홀딩스,롯데지주,효성,한국앤컴퍼니,영원무역홀딩스,현대지에프홀딩스,오리온홀딩스,SK디스커버리,HDC,두산,한화,아모레퍼시픽홀딩스,하림지주,솔브레인홀딩스,심텍홀딩스,원익홀딩스'
+  };
+  const THEME_OF = {}; for (const t in THEMES) THEMES[t].split(',').forEach(n => { THEME_OF[n] = t; });
+  const RENAME = { '제약':'바이오', '보험':'금융', '증권':'금융' };
+  const sectorOf = (m, r) => { const s = m.sectors[r[2]]; return THEME_OF[r[1]] || RENAME[s] || s.replace(/\//g, '·'); };
+
+  /* 시총 상위 count개를 업종별로 묶는다 */
+  function groupsOf(m) {
+    const rows = m.rows.slice().sort((a, b) => b[3] - a[3]).slice(0, count);
+    const by = new Map(); rows.forEach(r => { const n = sectorOf(m, r); by.has(n) ? by.get(n).push(r) : by.set(n, [r]); });
+    const groups = [...by].map(([name, rows]) => ({ name, rows }))
+      .map(g => ({ ...g, v: g.rows.reduce((a, r) => a + r[3], 0), avg: avgOf(g.rows) })).sort((a, b) => b.v - a.v);
+    return { rows, groups };
+  }
+
+  function drawBox(box) {
+    const k = box.dataset.m, m = heat && heat.data[k]; if (!m) return;
+    const { rows, groups } = groupsOf(m);
+    if (!groups.some(g => g.name === sector[k])) sector[k] = '';
+    const up = rows.filter(r => r[5] > 0).length, dn = rows.filter(r => r[5] < 0).length, flat = rows.length - up - dn, avg = avgOf(rows);
+    const plain = rows.reduce((a, r) => a + r[5], 0) / rows.length, ix = heat.data.index && heat.data.index[k];   /* 지수 [값, 등락폭, 등락률] */
+    const two = v => Math.abs(v).toLocaleString('ko-KR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    box.querySelector('.tm-head').innerHTML = `<div class="tm-name">${k === 'kospi' ? '코스피' : '코스닥'}${ix ? `<em>${two(ix[0])}</em><small class="${cls(ix[2])}">${ix[1] ? (ix[2] < 0 ? '−' : '+') + two(ix[1]) + ' ' : ''}${pct(ix[2])}</small>` : ''}</div>`
+      + `<div class="breadth"><p><span>상승<b class="u">${up}</b></span><span>보합<b>${flat}</b></span><span>하락<b class="d">${dn}</b></span></p>`
+      + `<div><i style="flex:${up};background:var(--up)"></i><i style="flex:${flat};background:#4a556d"></i><i style="flex:${dn};background:var(--down)"></i></div></div>`
+      + `<div class="avgs"><span>시총 가중<b class="${cls(avg)}">${pct(avg)}</b></span><span>단순 평균<b class="${cls(plain)}">${pct(plain)}</b></span></div>`
+      + `<div class="seg tm-size">${[100, 200].map(n => `<button data-n="${n}" class="${n === count ? 'on' : ''}" title="시총 상위 ${n}종목">${n}</button>`).join('')}</div>`;
+    const chips = box.querySelector('.chips'), left = chips.scrollLeft;
+    chips.innerHTML = [{ name: '' }, ...groups].map(g => `<button data-s="${esc(g.name)}" class="${g.name === sector[k] ? 'on' : ''}">${esc(g.name || '전체')}</button>`).join('');
+    chips.scrollLeft = left;
+    box.querySelector('.legend').innerHTML = `<div>${[-5, -3, -1, 0, 1, 3, 5].map(v => `<i style="background:${tileColor(v)}">${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v)}</i>`).join('')}</div>`
+      + '<span>면적 시가총액</span><span>색 전일 대비 등락률(%)</span>';
+    const sorted = rows.slice().sort((a, b) => b[5] - a[5]), secs = groups.slice().sort((a, b) => b.avg - a.avg);
+    const stock = r => `<button data-c="${esc(r[0])}"><span>${esc(r[1])}</span><small>${won(r[4])}</small><b class="${cls(r[5])}">${pct(r[5])}</b></button>`;
+    /* 업종은 위아래 끝에서 고르게, 가장 오른 3개와 가장 내린 2개 */
+    const ends = secs.length > 5 ? [...secs.slice(0, 3), ...secs.slice(-2)] : secs;
+    box.querySelector('.lists').innerHTML = `<section><h3>업종 등락</h3>${ends.map(g => `<button data-s="${esc(g.name)}"><span>${esc(g.name)}</span><small>${g.rows.length}종목</small><b class="${cls(g.avg)}">${pct(g.avg)}</b></button>`).join('')}</section>`
+      + `<section><h3>많이 오른 종목</h3>${sorted.filter(r => r[5] > 0).slice(0, 5).map(stock).join('')}</section>`
+      + `<section><h3>많이 내린 종목</h3>${sorted.filter(r => r[5] < 0).slice(-5).reverse().map(stock).join('')}</section>`;
+    drawMap(box, groups);
+  }
+
+  function drawMap(box, groups) {
+    const k = box.dataset.m, m = heat && heat.data[k], map = box.querySelector('.tm-map');
     const W = map.clientWidth, H = map.clientHeight;
     if (!m || !W || !H) return;
-    const groups = m.sectors.map((name, k) => ({ name, rows: m.rows.filter(r => r[2] === k) }))
-      .map(g => ({ ...g, v: g.rows.reduce((a, r) => a + r[3], 0) })).filter(g => g.v > 0).sort((a, b) => b.v - a.v);
-    const frag = document.createDocumentFragment();
-    const put = (cls, b) => { const e = document.createElement('div'); e.className = cls;
-      e.style.cssText = `left:${b.x}px;top:${b.y}px;width:${b.w}px;height:${b.h}px`; frag.append(e); return e; };
-    squarify(groups, 0, 0, W, H).forEach(g => {
-      const head = g.h > 44 && g.w > 40 ? 14 : 0;
-      if (head) put('tm-sec', { x: g.x, y: g.y, w: g.w, h: head }).textContent = g.i.name;
-      const rows = g.i.rows.slice().sort((a, b) => b[3] - a[3]).map(r => ({ r, v: r[3] }));
-      squarify(rows, g.x, g.y + head, g.w, g.h - head).forEach(t => {
-        const r = t.i.r, e = put('tm-t' + (picked[box.dataset.m] === r[0] ? ' sel' : ''), t);
-        e.style.background = tileColor(r[5]); e.dataset.c = r[0];
-        e.title = `${r[1]} ${pct(r[5])}`;
-        /* 이름이 칸에 들어가는 크기로. 9px보다 작아지면 글자를 생략 */
-        const em = [...r[1]].reduce((a, c) => a + (c.charCodeAt(0) > 255 ? 1 : 0.62), 0);
-        const f = Math.min((t.w - 6) / Math.max(em, 4), (t.h - 4) / 2.4, 34);
-        if (f >= 9) { e.style.fontSize = f + 'px';
-          const n = document.createElement('span'), p = document.createElement('span');
-          n.textContent = r[1]; p.textContent = pct(r[5]); p.style.fontSize = '.88em'; e.append(n, p);
-        } else { const g1 = Math.min((t.w - 4) / Math.max(em, 1), (t.h - 3) / 1.2, 12); if (g1 >= 9) { e.style.fontSize = g1 + 'px'; e.textContent = r[1]; } }
+    const only = sector[k], list = (groups || groupsOf(m).groups).filter(g => !only || g.name === only);
+    /* 같은 종목의 칸은 재사용해 색이 부드럽게 바뀌게 한다 */
+    const old = map._tiles || {}, tiles = {};
+    map.querySelectorAll('.tm-sec').forEach(e => e.remove());
+    const place = (e, x, y, w, h) => { e.style.left = x + 'px'; e.style.top = y + 'px'; e.style.width = Math.max(w, 0) + 'px'; e.style.height = Math.max(h, 0) + 'px'; };
+    squarify(list, 0, 0, W, H).forEach(g => {
+      const gx = g.x + 2, gy = g.y, gw = g.w - 4, gh = g.h - 4, head = gh > 52 && gw > 44 ? 20 : 0;
+      if (head) { const e = document.createElement('div'); e.className = 'tm-sec'; place(e, gx, gy, gw, head);
+        e.innerHTML = `<span>${esc(g.i.name)}</span>${gw > 105 ? `<b class="${cls(g.i.avg)}">${pct(g.i.avg)}</b>` : ''}`; map.append(e); }
+      squarify(g.i.rows.map(r => ({ r, v: r[3] })), gx, gy + head, gw, gh - head).forEach(t => {
+        const r = t.i.r, w = t.w - 1.5, h = t.h - 1.5; let e = old[r[0]];
+        if (!e) { e = document.createElement('div'); e.className = 'tm-t'; e.dataset.c = r[0]; map.append(e); }
+        tiles[r[0]] = e; place(e, t.x, t.y, w, h); e.style.backgroundColor = tileColor(r[5]);
+        /* 이름이 칸에 들어가는 크기로. 너무 작아지면 등락률, 이름 순으로 생략 */
+        const em = [...r[1]].reduce((a, c) => a + (c.charCodeAt(0) > 255 ? 0.95 : 0.64), 0);
+        const f = Math.min((w - 10) / Math.max(em, 3.4), (h - 6) / 2.3, 14 + Math.sqrt(w * h) / 28, 38);
+        if (f >= 10.5) { e.style.fontSize = f + 'px';
+          e.innerHTML = `<span>${esc(r[1])}</span><span>${pct(r[5])}</span>` + (f >= 18 && h > f * 3.6 ? `<span>${won(r[4])}</span>` : '');
+        } else { const g1 = Math.min((w - 4) / Math.max(em, 1), (h - 4) / 1.25, 11.5);
+          if (g1 >= 9.5) { e.style.fontSize = g1 + 'px'; e.textContent = r[1]; } else e.textContent = ''; }
       });
     });
-    map.replaceChildren(frag); drawHead(box, m);
+    Object.keys(old).forEach(c => { if (!tiles[c]) old[c].remove(); });
+    map._tiles = tiles;
   }
-  function drawHead(box, m) {
-    const up = m.rows.filter(r => r[5] > 0).length, dn = m.rows.filter(r => r[5] < 0).length;
-    /* 전일 시가총액 기준 가중평균 */
-    const base = m.rows.reduce((a, r) => a + r[3] / (1 + r[5] / 100), 0), now = m.rows.reduce((a, r) => a + r[3], 0);
-    const avg = base ? (now / base - 1) * 100 : 0, c = v => v > 0 ? 'u' : v < 0 ? 'd' : '';
-    const s = m.rows.find(r => r[0] === picked[box.dataset.m]), head = box.querySelector('.tm-head');
-    head.innerHTML = `<b>${box.dataset.m.toUpperCase()} ${m.rows.length}</b><span class="${c(avg)}">${pct(avg)}</span>`
-      + `<span><span class="u">▲${up}</span> <span class="d">▼${dn}</span></span><span class="pick"></span>`;
-    if (s) { const p = head.querySelector('.pick'); p.textContent = `${s[1]} ${s[4].toLocaleString('ko-KR')}원 ${pct(s[5])}`; p.classList.add(c(s[5]) || 'pick'); }
+
+  /* ---- 종목 정보 창: PC는 마우스를 올리면, 터치는 누르면 ---- */
+  const tip = document.getElementById('tip');
+  function hideTip() { tip.style.display = 'none'; document.querySelectorAll('.tm-t.sel').forEach(e => e.classList.remove('sel')); }
+  function showTip(box, code, x, y) {
+    const m = heat.data[box.dataset.m], r = m.rows.find(v => v[0] === code); if (!r) return;
+    tip.innerHTML = `<h4>${esc(r[1])} <small>${esc(r[0])}</small></h4><strong class="${cls(r[5])}">${won(r[4])}원 ${pct(r[5])}</strong>`
+      + `<p>시가총액 <b>${capText(r[3])}</b></p><p>업종 <b>${esc(sectorOf(m, r))}</b></p>`;
+    tip.style.display = 'block';
+    const w = tip.offsetWidth, h = tip.offsetHeight;
+    tip.style.left = Math.max(8, x + 16 + w > innerWidth - 8 ? x - w - 16 : x + 16) + 'px';
+    tip.style.top = Math.max(8, Math.min(y + 16, innerHeight - h - 8)) + 'px';
   }
-  const drawAll = () => document.querySelectorAll('.tm').forEach(drawMap);
-  const tmObserver = new ResizeObserver(es => es.forEach(e => drawMap(e.target.parentElement)));
-  document.querySelectorAll('.tm-map').forEach(el => {
-    tmObserver.observe(el);
-    el.addEventListener('click', e => { const t = e.target.closest('.tm-t'); if (!t) return;
-      const k = el.parentElement.dataset.m; picked[k] = picked[k] === t.dataset.c ? null : t.dataset.c; drawMap(el.parentElement); });
+  function pick(box, code) {
+    hideTip(); const e = (box.querySelector('.tm-map')._tiles || {})[code]; if (!e) return;
+    e.classList.add('sel'); e.scrollIntoView({ block: 'nearest' });
+    const b = e.getBoundingClientRect(); showTip(box, code, b.left + b.width / 2, b.top + b.height / 2);
+  }
+  const drawAll = () => document.querySelectorAll('.tm').forEach(drawBox);
+  const tmObserver = new ResizeObserver(es => es.forEach(e => drawBox(e.target.parentElement)));
+  document.querySelectorAll('.tm').forEach(box => {
+    const map = box.querySelector('.tm-map'); tmObserver.observe(map);
+    map.addEventListener('pointermove', e => { if (e.pointerType !== 'mouse') return;
+      const t = e.target.closest('.tm-t'); hideTip(); if (t) showTip(box, t.dataset.c, e.clientX, e.clientY); });
+    map.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') hideTip(); });
+    box.addEventListener('scroll', hideTip);
+    /* 업종 버튼이 넘치면 마우스 휠로도 옆으로 넘긴다 */
+    const chips = box.querySelector('.chips');
+    chips.addEventListener('wheel', e => { if (chips.scrollWidth <= chips.clientWidth || e.deltaX) return; e.preventDefault(); chips.scrollLeft += e.deltaY; }, { passive: false });
+    box.addEventListener('click', e => {
+      const b = e.target.closest('[data-c],[data-s],[data-n]'); if (!b) return hideTip();
+      e.stopPropagation();
+      if (b.dataset.c) return b.classList.contains('sel') ? hideTip() : pick(box, b.dataset.c);
+      hideTip();
+      if (b.dataset.n) { count = Number(b.dataset.n); try { localStorage.setItem('sv-count', count); } catch (x) {} return drawAll(); }
+      sector[box.dataset.m] = sector[box.dataset.m] === b.dataset.s ? '' : b.dataset.s; drawBox(box);
+      const on = box.querySelector('.chips .on'); if (on) on.scrollIntoView({ block: 'nearest', inline: 'center' });
+    });
   });
+  document.addEventListener('click', hideTip);
 
   /* ---- 출처 창 ---- */
   let fb = null;
