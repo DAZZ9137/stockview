@@ -14,7 +14,7 @@
       --c1: #3fb950;
       --c2: #58a6ff;
     }
-    html, body { height:100%; overflow:hidden; }
+    html, body { height:100%; height:100dvh; overflow:hidden; }
     body {
       background: var(--bg);
       font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', sans-serif;
@@ -63,7 +63,7 @@
     .tab-spacer { flex:1; }
     #clock {
       display:flex; align-items:center; font-size:10px; color:var(--text-muted);
-      font-variant-numeric:tabular-nums; padding-right:4px;
+      font-variant-numeric:tabular-nums; white-space:nowrap; padding-right:4px;
     }
 
     .tab-panel { display:none; flex:1; min-height:0; }
@@ -81,24 +81,12 @@
     #btn-us-live:hover { background:rgba(240,180,41,0.08); color:#f7c948; }
 
     .heatmap-inner iframe {
-      position:absolute;
-      border:none; display:block;
-      /* 기본(PC, 1024px 초과): 자르기 없음 */
+      position:absolute; border:none; display:block;
       top:0; left:0; width:100%; height:100%;
     }
-
-    /* 769px 이상(태블릿+PC): Prober 자체 헤더
-       (제목/검색창/로고/메뉴줄)만큼 위쪽을 잘라낸다.
-       KOSPI/KOSDAQ 버튼 줄은 남기고 그 위쪽만 자른다.
-       .no-crop(US 탭, TradingView 위젯)은 자체 헤더가 없어 제외 */
-    @media (min-width:769px) {
-      .heatmap-inner:not(.no-crop) iframe {
-        width:100%;
-        height: calc(100% + 100px);
-        top: -100px;
-        left: 0;
-      }
-    }
+    /* KR(한경 마켓맵): 위치·배율은 아래 fitKr()에서 화면 크기에 맞춰 계산 */
+    #panel-kr .heatmap-inner { background:#262931; }
+    #panel-kr.touch .heatmap-inner { background:#fff; }
 
     @media (max-width:768px) {
       .ticker-wrap { display:none; }
@@ -108,13 +96,6 @@
         position:absolute; inset:0; display:none; border:none;
       }
       #panel-kr .heatmap-panel.active { display:flex; }
-      /* 모바일도 같은 방식으로 헤더 자르기 적용 (US 위젯은 제외) */
-      .heatmap-inner:not(.no-crop) iframe {
-        width:100%;
-        height: calc(100% + 130px);
-        top: -130px;
-        left: 0;
-      }
     }
   </style>
 </head>
@@ -122,8 +103,8 @@
 
 <div class="ticker-wrap">
   <script type="module" src="https://widgets.tradingview-widget.com/w/en/tv-ticker-tape.js"></script>
-  <tv-ticker-tape color-theme="dark"
-    symbols="FOREXCOM:SPXUSD,CAPITALCOM:NAS100,CAPITALCOM:US30,BITSTAMP:BTCUSD,BITSTAMP:ETHUSD,TVC:GOLD,TVC:SILVER,BLACKBULL:WTI,TVC:VIX,FX_IDC:USDKRW">
+  <tv-ticker-tape theme="dark"
+    symbols="FOREXCOM:SPXUSD,CAPITALCOM:NAS100,CAPITALCOM:US30,BITSTAMP:BTCUSD,BITSTAMP:ETHUSD,TVC:GOLD,TVC:SILVER,BLACKBULL:WTI,PEPPERSTONE:VIX,FX_IDC:USDKRW">
   </tv-ticker-tape>
 </div>
 
@@ -148,12 +129,12 @@
   <div class="heatmap-area">
     <div class="heatmap-panel active" id="panel-kospi">
       <div class="heatmap-inner">
-        <iframe id="iframe-kospi" src="https://prober.kr/product/heatmap/stockKor" scrolling="yes"></iframe>
+        <iframe id="iframe-kospi" data-src="https://markets.hankyung.com/marketmap/kospi" title="KOSPI 마켓맵"></iframe>
       </div>
     </div>
     <div class="heatmap-panel" id="panel-kosdaq">
       <div class="heatmap-inner">
-        <iframe id="iframe-kosdaq" src="https://prober.kr/product/heatmap/stockKor" scrolling="yes"></iframe>
+        <iframe id="iframe-kosdaq" data-src="https://markets.hankyung.com/marketmap/kosdaq" title="KOSDAQ 마켓맵"></iframe>
       </div>
     </div>
   </div>
@@ -163,7 +144,7 @@
 <div class="tab-panel" id="panel-us">
   <div class="heatmap-area">
     <div class="heatmap-panel active" id="panel-spx-close">
-      <div class="heatmap-inner no-crop">
+      <div class="heatmap-inner">
         <iframe id="iframe-spx" src="spx500.html" scrolling="no"></iframe>
       </div>
     </div>
@@ -208,14 +189,13 @@
       document.getElementById('btn-'+i).classList.toggle('on', i===id);
     });
     updateSubTabVisibility(id);
-    setHeight();
   }
 
   function updateSubTabVisibility(mainId) {
     const bar = document.getElementById('sub-tab-bar');
     const showIt = (mainId === 'kr' && isMobile());
     if (showIt) {
-      renderSubTabs(mainId);
+      if (!bar.childElementCount) renderSubTabs(mainId);
       bar.classList.add('show');
     } else {
       bar.classList.remove('show');
@@ -229,52 +209,47 @@
     });
   }
 
-  /* KOSDAQ/NASDAQ100 패널 iframe에 자동으로 해당 버튼 클릭 시도
-     — cross-origin이라 대부분 실패하지만, 같은 도메인이거나
-     정책이 허용되는 경우를 위해 시도는 해둔다. 실패해도 무해함. */
-  function tryAutoSelect(iframeId, label) {
-    const iframe = document.getElementById(iframeId);
-    iframe.addEventListener('load', function() {
-      try {
-        const doc = iframe.contentDocument || iframe.contentWindow.document;
-        const candidates = doc.querySelectorAll('button, [role="tab"], a, div');
-        candidates.forEach(el => {
-          if (el.textContent && el.textContent.trim() === label) {
-            el.click();
-          }
-        });
-      } catch(e) {
-        /* cross-origin 차단 시 조용히 무시 */
-      }
-    });
+  /* 한경 마켓맵은 접속 기기에 따라 두 가지 화면을 준다.
+     - PC: 폭 1240px 고정. 지도 영역(기간 버튼~범례)만 남기고 칸에 맞춰 축소
+     - 폰·태블릿: 최대 720px 폭의 세로로 긴 지도(높이 1600px). 720px로 그린 뒤 칸 폭에 맞춰
+       축소하고, 상단 로고 줄만 잘라낸다. 넘치는 부분은 안에서 스크롤 */
+  const TOUCH_UA = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+  const PC_MAP = { width:1240, top:252, bottom:1220 };
+  const TOUCH_MAP = { width:720, top:116 };
+
+  function fitKr(inner) {
+    const w = inner.clientWidth, h = inner.clientHeight;
+    if (!w || !h) return;               /* 숨겨진 칸은 보일 때 처리 */
+    const f = inner.querySelector('iframe');
+    if (TOUCH_UA) {
+      const k = Math.min(w / TOUCH_MAP.width, 1);
+      f.style.cssText = `width:${w / k}px;height:${h / k + TOUCH_MAP.top}px;`
+        + `transform-origin:0 0;transform:scale(${k});top:${-TOUCH_MAP.top * k}px`;
+    } else {
+      const k = Math.min(w / PC_MAP.width, h / (PC_MAP.bottom - PC_MAP.top));
+      f.scrolling = 'no';
+      f.style.cssText = `width:${PC_MAP.width}px;height:${PC_MAP.bottom}px;`
+        + `transform-origin:0 0;transform:scale(${k});`
+        + `top:${-PC_MAP.top * k}px;left:${(w - PC_MAP.width * k) / 2}px`;
+    }
+    if (!f.src) f.src = f.dataset.src;  /* 처음 보일 때만 불러옴 */
   }
-  tryAutoSelect('iframe-kosdaq', 'KOSDAQ');
+  document.getElementById('panel-kr').classList.toggle('touch', TOUCH_UA);
+  const krObserver = new ResizeObserver(es => es.forEach(e => fitKr(e.target)));
+  document.querySelectorAll('#panel-kr .heatmap-inner').forEach(el => krObserver.observe(el));
 
   function tick() {
     const opts = {timeZone:'Asia/Seoul',hour12:false,
-      year:'numeric',month:'2-digit',day:'2-digit',
+      ...(window.innerWidth > 380 && {year:'numeric',month:'2-digit',day:'2-digit'}),
       hour:'2-digit',minute:'2-digit',second:'2-digit'};
     document.getElementById('clock').textContent =
       new Date().toLocaleString('ko-KR',opts)+' KST';
   }
   tick(); setInterval(tick,1000);
 
-  function setHeight() {
-    const ticker = document.querySelector('.ticker-wrap');
-    const tabBar = document.querySelector('.tab-bar');
-    const subBar = document.getElementById('sub-tab-bar');
-    const tickerH = (ticker && getComputedStyle(ticker).display!=='none') ? ticker.offsetHeight : 0;
-    const tabH = tabBar.offsetHeight;
-    const subH = subBar.classList.contains('show') ? subBar.offsetHeight : 0;
-    const h = Math.max(window.innerHeight - tickerH - tabH - subH, 200) + 'px';
-    document.querySelectorAll('.tab-panel,.heatmap-area').forEach(el=>el.style.height=h);
-  }
-  setHeight();
-
   window.addEventListener('resize', () => {
     const mainId = document.getElementById('panel-kr').classList.contains('on') ? 'kr' : 'us';
     updateSubTabVisibility(mainId);
-    setHeight();
   });
 
   /* 초기 렌더: KR 탭 (PC면 서브탭 숨김, 모바일이면 표시) */
