@@ -41,7 +41,6 @@
     .out { display:flex; gap:12px; }
     .out button { border:0; background:none; color:var(--sub); font-size:12.5px; font-weight:600; white-space:nowrap; cursor:pointer; height:32px; }
     .out button:hover { color:var(--text); }
-    #btn-install { color:var(--live); }
 
     .sub-tab-bar { display:none; flex-shrink:0; align-items:center; gap:10px; height:42px; padding:0 12px 6px; background:var(--bg); }
     .sub-tab-bar.show { display:flex; }
@@ -176,7 +175,6 @@
       .lists button { height:38px; font-size:14px; }
     }
     @media (max-width:374px) { .brand { display:none; } }
-    @media (max-width:430px) { .tab-bar:has(#btn-install:not([hidden])) .brand { display:none; } }
     @media (prefers-reduced-motion:reduce) { .tm-t { transition:none; } }
 
     dialog { margin:auto; width:min(360px,calc(100vw - 32px)); padding:18px; border:1px solid var(--border); border-radius:12px;
@@ -184,6 +182,7 @@
     dialog::backdrop { background:rgba(0,0,0,.55); }
     dialog h2 { font-size:15px; margin-bottom:6px; }
     dialog p { color:#9aa4b2; margin-bottom:12px; }
+    dialog .row[hidden] { display:none !important; }
     dialog .row { display:flex; gap:6px; margin-bottom:12px; }
     dialog button { flex:1; height:34px; border:1px solid var(--border); border-radius:8px; background:#21262d; color:#e6edf3; font-size:12.5px; font-weight:600; cursor:pointer; }
     dialog button.on { border-color:var(--down); color:var(--down); }
@@ -215,7 +214,6 @@
   <div class="out">
     <button onclick="openLive('kr')" title="야선지지 히트맵을 새 탭으로 열기">야선 ↗</button>
     <button onclick="openLive('us')" title="finviz S&amp;P 500 지도를 새 탭으로 열기(약 1분 지연)">finviz ↗</button>
-    <button id="btn-install" hidden>앱 설치</button>
   </div>
   <div class="tab-spacer"></div>
   <button class="src" onclick="openSrc()"><i></i><span></span></button>
@@ -265,6 +263,7 @@
     <button data-mode="auto">자동</button><button data-mode="hk">한경</button>
   </div>
   <div class="row"><button id="src-login">로그인</button><button id="src-code">연결 코드 복사</button></div>
+  <div class="row" id="row-install" hidden><button id="btn-install">이 시세판을 앱으로 설치</button></div>
   <div class="row" style="margin:0"><button onclick="this.closest('dialog').close()">닫기</button></div>
 </dialog>
 
@@ -366,11 +365,11 @@
   }
   tick(); setInterval(tick,1000);
 
-  /* 크롬이 설치할 수 있다고 알려 줄 때만 '앱 설치' 버튼을 보인다 */
-  let installer = null; const btnInstall = document.getElementById('btn-install');
-  addEventListener('beforeinstallprompt', e => { e.preventDefault(); installer = e; btnInstall.hidden = false; });
-  addEventListener('appinstalled', () => { btnInstall.hidden = true; });
-  btnInstall.onclick = () => { if (!installer) return; installer.prompt(); installer = null; btnInstall.hidden = true; };
+  /* 크롬이 설치할 수 있다고 알려 줄 때만 출처 창에 설치 버튼을 보인다 */
+  let installer = null; const btnInstall = document.getElementById('btn-install'), rowInstall = document.getElementById('row-install');
+  addEventListener('beforeinstallprompt', e => { e.preventDefault(); installer = e; rowInstall.hidden = false; });
+  addEventListener('appinstalled', () => { rowInstall.hidden = true; });
+  btnInstall.onclick = () => { if (!installer) return; installer.prompt(); installer = null; rowInstall.hidden = true; };
 
   window.addEventListener('resize', () => {
     const mainId = document.getElementById('panel-kr').classList.contains('on') ? 'kr' : 'us';
@@ -408,7 +407,7 @@
     const us = document.getElementById('panel-us').classList.contains('on');
     document.querySelectorAll('.src').forEach(b => {
       b.classList.toggle('live', own && !us); b.classList.toggle('late', us); b.disabled = us;
-      b.querySelector('span').textContent = us ? '미국 · 전일 종가' : label;
+      b.querySelector('span').textContent = us ? '미국 · 종가 기준' : label;
     });
     if (own && lastDrawn !== heat.ts) { lastDrawn = heat.ts; drawAll(); }
     if (document.getElementById('src-dlg').open) fillSrc();
