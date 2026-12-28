@@ -404,11 +404,11 @@
     const label = !own ? '한경 · 20분 지연'
       : heat.closed ? `키움 · ${heat.day.slice(5).replace('-', '/')} 종가`
       : `키움 · ${hhmm(heat.ts)}`;
-    /* 미국 탭에서는 같은 자리에 트레이딩뷰 위젯의 지연을 알린다. 출처 창은 국내 전용이라 누를 수 없게 한다 */
+    /* 미국 탭에서는 같은 자리에 트레이딩뷰 무료 위젯이 장중에도 직전 종가(End of Day)만 준다는 것을 알린다. 출처 창은 국내 전용이라 누를 수 없게 한다 */
     const us = document.getElementById('panel-us').classList.contains('on');
     document.querySelectorAll('.src').forEach(b => {
       b.classList.toggle('live', own && !us); b.classList.toggle('late', us); b.disabled = us;
-      b.querySelector('span').textContent = us ? '미국 · 15분 지연' : label;
+      b.querySelector('span').textContent = us ? '미국 · 전일 종가' : label;
     });
     if (own && lastDrawn !== heat.ts) { lastDrawn = heat.ts; drawAll(); }
     if (document.getElementById('src-dlg').open) fillSrc();
