@@ -76,6 +76,7 @@
 
     .tm-head { flex-shrink:0; display:flex; align-items:center; gap:24px; padding:14px 16px 10px; }
     .tm-name { font-size:17px; font-weight:800; white-space:nowrap; }
+    .tm[data-m="us"] .tm-name { display:flex; align-items:center; gap:6px; } .tm-name small i { font-style:normal; } .tm-name .seg { padding:2px; background:var(--bg); }
     .tm-name em { font-style:normal; font-size:22px; margin-left:8px; }
     .tm-name small { font-size:13px; font-weight:700; margin-left:7px; }
     .avgs { display:flex; gap:16px; font-size:11.5px; color:var(--sub); text-align:right; white-space:nowrap; }
@@ -126,6 +127,7 @@
     @container (max-width:620px) {
       .tm-head { flex-wrap:wrap; gap:10px 14px; }
       .tm-name { font-size:16px; } .tm-name em { font-size:19px; margin-left:6px; } .tm-name small { font-size:12px; margin-left:5px; }
+      .tm-name .seg button { padding:0 8px; font-size:12px; } .tm-name small i { display:none; }
       .tm-size { margin-left:auto; } .tm-size button { padding:0 7px; }
       .avgs { order:3; gap:12px; text-align:left; } .breadth { order:4; flex:1 0 140px; }
       .breadth p span:nth-child(2) { display:none; }
@@ -136,6 +138,7 @@
     @container (max-width:370px) {
       .tm-head { column-gap:8px; } .tm-name { font-size:15px; } .tm-name em { font-size:17px; } .tm-name small { font-size:11px; letter-spacing:-.03em; }
       .tm-size button { padding:0 5px; }
+      .tm-name .seg button { padding:0 5px; letter-spacing:-.03em; }
     }
 
     #tip { position:fixed; z-index:5; display:none; min-width:190px; padding:12px 14px; border:1px solid #3a4560; border-radius:10px;
@@ -476,8 +479,14 @@
   const count = { kr: 100, us: isMobile() ? 200 : 500 };
   for (const g in count) try { const n = Number(localStorage.getItem(SIZE_KEY[g])); if (SIZES[g].includes(n)) count[g] = n; } catch (e) {}
   const areaOf = k => k === 'us' ? 'us' : 'kr';
-  const NAME = { kospi: '코스피', kosdaq: '코스닥', us: 'S&P 500' };
-  const marketOf = k => k === 'us' ? usHeat : heat && heat.data[k];
+  const NAME = { kospi: '코스피', kosdaq: '코스닥' };
+  /* 미국은 받은 시세 하나로 두 지수를 나눠 보여 준다. bit는 us.json의 소속 지수 표시 */
+  const US_INDEX = { spx: { name: 'S&P 500', etf: 'SPY', bit: 1 }, ndx: { name: '나스닥 100', etf: 'QQQ', bit: 2 } };
+  let usIndex = 'spx'; try { if (localStorage.getItem('sv-us-index') === 'ndx') usIndex = 'ndx'; } catch (e) {}
+  const usView = () => { const x = US_INDEX[usIndex]; return usHeat && { sectors: usHeat.sectors, rows: usHeat.rows.filter(r => r[7] & x.bit), etf: x.etf, etfQuote: usHeat.etf[x.etf] }; };
+  const marketOf = k => k === 'us' ? usView() : heat && heat.data[k];
+  /* 나스닥 100은 종목이 적어 항상 전부 그린다 */
+  const sizeOf = k => k === 'us' && usIndex === 'ndx' ? 101 : count[areaOf(k)];
   /* 국내 시총은 억원, 미국 시총은 백만 달러 단위로 들어 있다 */
   const priceText = (k, v) => k === 'us' ? '$' + v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : won(v);
   const usCapText = m => m >= 1e6 ? `$${(m / 1e6).toFixed(2)}조` : `$${won(Math.round(m / 100))}억`;
@@ -499,29 +508,33 @@
   const THEME_OF = {}; for (const t in THEMES) THEMES[t].split(',').forEach(n => { THEME_OF[n] = t; });
   /* 국내 분류 이름(GS, CJ 등)이 미국 종목 코드와 겹치므로 미국은 us.json의 업종을 그대로 쓴다 */
   const RENAME = { '제약':'바이오', '보험':'금융', '증권':'금융' };
-  const sectorOf = (m, r) => { const s = m.sectors[r[2]]; if (m === usHeat) return s; return THEME_OF[r[1]] || RENAME[s] || s.replace(/\//g, '·'); };
+  const sectorOf = (m, r) => { const s = m.sectors[r[2]]; if (m.etf) return s; return THEME_OF[r[1]] || RENAME[s] || s.replace(/\//g, '·'); };
 
   /* 시총 상위 count개를 업종별로 묶는다 */
   function groupsOf(k, m) {
-    const rows = m.rows.slice().sort((a, b) => b[3] - a[3]).slice(0, count[areaOf(k)]);
+    const rows = m.rows.slice().sort((a, b) => b[3] - a[3]).slice(0, sizeOf(k));
     const by = new Map(); rows.forEach(r => { const n = sectorOf(m, r); by.has(n) ? by.get(n).push(r) : by.set(n, [r]); });
     const groups = [...by].map(([name, rows]) => ({ name, rows }))
       .map(g => ({ ...g, v: g.rows.reduce((a, r) => a + r[3], 0), avg: avgOf(g.rows) })).sort((a, b) => b.v - a.v);
     return { rows, groups };
   }
 
+  /* 미국 제목: 지수 전환 버튼과 그 지수를 따르는 ETF 시세 */
+  const usTitle = m => `<div class="seg">${Object.entries(US_INDEX).map(([id, x]) => `<button data-i="${id}" class="${id === usIndex ? 'on' : ''}">${esc(x.name)}</button>`).join('')}</div>`
+    + (m.etfQuote ? `<small title="지수를 따르는 ETF">${m.etf} <i>${priceText('us', m.etfQuote[0])}</i> <span class="${cls(m.etfQuote[1])}">${pct(m.etfQuote[1])}</span></small>` : '');
+
   function drawBox(box) {
     const k = box.dataset.m, m = marketOf(k); if (!m) return;
-    const { rows, groups } = groupsOf(k, m), size = count[areaOf(k)]; box.classList.toggle('dense', size >= 200);
+    const { rows, groups } = groupsOf(k, m), size = sizeOf(k); box.classList.toggle('dense', size >= 200);
     if (!groups.some(g => g.name === sector[k])) sector[k] = '';
     const up = rows.filter(r => r[5] > 0).length, dn = rows.filter(r => r[5] < 0).length, flat = rows.length - up - dn, avg = avgOf(rows);
     const plain = rows.reduce((a, r) => a + r[5], 0) / rows.length, ix = k === 'us' ? null : heat.data.index && heat.data.index[k];   /* 지수 [값, 등락폭, 등락률] */
     const two = v => Math.abs(v).toLocaleString('ko-KR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    box.querySelector('.tm-head').innerHTML = `<div class="tm-name">${esc(NAME[k])}${k === 'us' && m.spy ? `<small title="S&amp;P 500을 따르는 ETF">SPY ${priceText(k, m.spy[0])} <span class="${cls(m.spy[1])}">${pct(m.spy[1])}</span></small>` : ''}${ix ? `<em>${two(ix[0])}</em><small class="${cls(ix[2])}">${ix[1] ? (ix[2] < 0 ? '−' : '+') + two(ix[1]) + ' ' : ''}${pct(ix[2])}</small>` : ''}</div>`
+    box.querySelector('.tm-head').innerHTML = `<div class="tm-name">${k === 'us' ? usTitle(m) : NAME[k]}${ix ? `<em>${two(ix[0])}</em><small class="${cls(ix[2])}">${ix[1] ? (ix[2] < 0 ? '−' : '+') + two(ix[1]) + ' ' : ''}${pct(ix[2])}</small>` : ''}</div>`
       + `<div class="breadth"><p><span>상승<b class="u">${up}</b></span><span>보합<b>${flat}</b></span><span>하락<b class="d">${dn}</b></span></p>`
       + `<div><i style="flex:${up};background:var(--up)"></i><i style="flex:${flat};background:#4a556d"></i><i style="flex:${dn};background:var(--down)"></i></div></div>`
       + `<div class="avgs"><span>시총 가중<b class="${cls(avg)}">${pct(avg)}</b></span><span>단순 평균<b class="${cls(plain)}">${pct(plain)}</b></span></div>`
-      + `<div class="seg tm-size">${SIZES[areaOf(k)].map(n => `<button data-n="${n}" class="${n === size ? 'on' : ''}" title="시총 상위 ${n}종목">${n}</button>`).join('')}</div>`;
+      + (k === 'us' && usIndex === 'ndx' ? '' : `<div class="seg tm-size">${SIZES[areaOf(k)].map(n => `<button data-n="${n}" class="${n === size ? 'on' : ''}" title="시총 상위 ${n}종목">${n}</button>`).join('')}</div>`);
     const chips = box.querySelector('.chips'), left = chips.scrollLeft;
     chips.innerHTML = [{ name: '' }, ...groups].map(g => `<button data-s="${esc(g.name)}" class="${g.name === sector[k] ? 'on' : ''}">${esc(g.name || '전체')}</button>`).join('');
     chips.scrollLeft = left;
@@ -610,10 +623,11 @@
     const chips = box.querySelector('.chips');
     chips.addEventListener('wheel', e => { if (chips.scrollWidth <= chips.clientWidth || e.deltaX) return; e.preventDefault(); chips.scrollLeft += e.deltaY; }, { passive: false });
     box.addEventListener('click', e => {
-      const b = e.target.closest('[data-c],[data-s],[data-n]'); if (!b) return hideTip();
+      const b = e.target.closest('[data-c],[data-s],[data-n],[data-i]'); if (!b) return hideTip();
       e.stopPropagation();
       if (b.dataset.c) return b.classList.contains('sel') ? hideTip() : pick(box, b.dataset.c);
       hideTip();
+      if (b.dataset.i) { usIndex = b.dataset.i; try { localStorage.setItem('sv-us-index', usIndex); } catch (x) {} return drawBox(box); }
       if (b.dataset.n) { const g = areaOf(box.dataset.m); count[g] = Number(b.dataset.n); try { localStorage.setItem(SIZE_KEY[g], count[g]); } catch (x) {} return drawAll(); }
       sector[box.dataset.m] = sector[box.dataset.m] === b.dataset.s ? '' : b.dataset.s; drawBox(box);
       const on = box.querySelector('.chips .on'); if (on) on.scrollIntoView({ block: 'nearest', inline: 'center' });
@@ -697,8 +711,8 @@
     if (!usKey || usBusy || !usOn() || document.hidden || Date.now() - usLast < US_EVERY - 1000) return;
     usBusy = true; usLast = Date.now(); const key = usKey;
     try {
-      if (!usList) { const res = await fetch('us.json'); if (!res.ok) throw new Error('종목 목록을 불러오지 못했습니다.'); usList = await res.json(); }
-      const all = ['SPY', ...usList.rows.map(r => r[0])], parts = [all.slice(0, 250), all.slice(250)].map(p => p.join(','));
+      if (!usList) { const res = await fetch('us.json?v=2'); if (!res.ok) throw new Error('종목 목록을 불러오지 못했습니다.'); usList = await res.json(); }
+      const all = ['SPY', 'QQQ', ...usList.rows.map(r => r[0])], parts = [all.slice(0, 250), all.slice(250)].map(p => p.join(','));
       const snaps = Object.assign({}, ...await Promise.all(parts.map(p => alpaca(`snapshots?symbols=${p}&feed=iex`))));
       if (!snaps.SPY || !snaps.SPY.dailyBar) throw new Error('시세가 비어 있습니다.');
       if (!usCloses || Date.now() - usCloses.ts > CLOSES_EVERY) {
@@ -712,8 +726,8 @@
       /* 마감 후 확정 종가까지 받은 뒤에만 그 값을 쓴다 */
       const settled = !open && (day < now.day || nyNow(usCloses.ts - 16 * 60e3).min >= 960);
       const quote = s => quoteOf(snaps[s], usCloses.data[s], day, settled);
-      const rows = usList.rows.flatMap(([s, name, sec, shares]) => { const q = quote(s); return q ? [[s, s, sec, shares * q[0], q[0], q[1], name]] : []; });
-      usHeat = { ts: Date.now(), day, open, sectors: usList.sectors, rows, spy: quote('SPY') }; usError = '';
+      const rows = usList.rows.flatMap(([s, name, sec, shares, bits]) => { const q = quote(s); return q ? [[s, s, sec, shares * q[0], q[0], q[1], name, bits]] : []; });
+      usHeat = { ts: Date.now(), day, open, sectors: usList.sectors, rows, etf: { SPY: quote('SPY'), QQQ: quote('QQQ') } }; usError = '';
       drawBox(document.querySelector('.tm[data-m="us"]'));
     } catch (e) {
       if (key === usKey) usError = e.status === 401 || e.status === 403 ? '알파카가 키를 받아들이지 않았습니다. Key ID와 Secret Key를 다시 확인해 주세요.'
