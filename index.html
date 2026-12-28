@@ -212,7 +212,7 @@
   </div>
   <div class="out">
     <button onclick="openLive('kr')" title="야선지지 히트맵을 새 탭으로 열기">야선 ↗</button>
-    <button onclick="openLive('us')" title="트레이딩뷰 히트맵을 새 탭으로 열기">US실시간 ↗</button>
+    <button onclick="openLive('us')" title="finviz S&amp;P 500 지도를 새 탭으로 열기(약 1분 지연)">finviz ↗</button>
     <button id="btn-install" hidden>앱 설치</button>
   </div>
   <div class="tab-spacer"></div>
@@ -280,7 +280,7 @@
   /* 두 사이트 모두 iframe 표시를 막아 두어 새 탭으로 연다 */
   const LIVE = {
     kr: 'https://yasun.gg/heatmap',
-    us: 'https://kr.tradingview.com/heatmap/stock/#%7B%22dataSource%22%3A%22SPX500%22%2C%22blockColor%22%3A%22change%22%2C%22blockSize%22%3A%22market_cap_basic%22%2C%22grouping%22%3A%22sector%22%7D'
+    us: 'https://finviz.com/map'
   };
   function openLive(id) { window.open(LIVE[id], '_blank', 'noopener,noreferrer'); }
 
