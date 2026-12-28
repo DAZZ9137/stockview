@@ -67,12 +67,12 @@
     #panel-kr .heatmap-inner { background:#262931; }
     #panel-kr.touch .heatmap-inner { background:#fff; }
 
-    /* ---- 직접 그린 국내 히트맵(키움 시세) ---- */
-    #panel-kr.own .heatmap-area { gap:12px; padding:0 12px 12px; }
-    #panel-kr.own .heatmap-panel { border:1px solid var(--line); border-radius:14px; background:var(--card); overflow:hidden; }
+    /* ---- 직접 그린 히트맵(국내 키움, 미국 알파카) ---- */
+    #panel-kr.own .heatmap-area, #panel-us.own .heatmap-area { gap:12px; padding:0 12px 12px; }
+    #panel-kr.own .heatmap-panel, #panel-us.own .heatmap-panel { border:1px solid var(--line); border-radius:14px; background:var(--card); overflow:hidden; }
     .tm { display:none; flex:1; min-height:0; flex-direction:column; container-type:inline-size; }
-    #panel-kr.own .tm { display:flex; }
-    #panel-kr.own .heatmap-inner { display:none; }
+    .own .tm { display:flex; }
+    .own .heatmap-inner { display:none; }
 
     .tm-head { flex-shrink:0; display:flex; align-items:center; gap:24px; padding:14px 16px 10px; }
     .tm-name { font-size:17px; font-weight:800; white-space:nowrap; }
@@ -148,7 +148,7 @@
       background:none; color:var(--text); font-size:12px; font-weight:600; white-space:nowrap; cursor:pointer; }
     .src i { width:7px; height:7px; border-radius:50%; background:var(--sub); }
     .src.live i { background:var(--live); }
-    .src.late { cursor:default; } .src.late i { background:#f0b429; }
+    .src.late i { background:#f0b429; }
     .sub-tab-bar.us .seg { display:none; }
     .sub-tab-bar .src { margin-left:auto; }
     .tab-bar .src { display:none; }
@@ -161,8 +161,8 @@
       #panel-kr .heatmap-area { position:relative; }
       #panel-kr .heatmap-panel { position:absolute; inset:0; display:none; border:none; }
       #panel-kr .heatmap-panel.active { display:flex; }
-      #panel-kr.own .heatmap-area { padding:0; }
-      #panel-kr.own .heatmap-panel { border:0; border-radius:0; background:var(--bg); }
+      #panel-kr.own .heatmap-area, #panel-us.own .heatmap-area { padding:0; }
+      #panel-kr.own .heatmap-panel, #panel-us.own .heatmap-panel { border:0; border-radius:0; background:var(--bg); }
       /* 폰: 지도 아래로 순위 목록이 이어지고 화면을 내려서 본다 */
       .tm { overflow-y:auto; }
       .tm-head { padding:6px 14px 12px; }
@@ -185,6 +185,8 @@
     dialog .row[hidden] { display:none !important; }
     dialog .row { display:flex; gap:6px; margin-bottom:12px; }
     dialog button { flex:1; height:34px; border:1px solid var(--border); border-radius:8px; background:#21262d; color:#e6edf3; font-size:12.5px; font-weight:600; cursor:pointer; }
+    dialog input { flex:1; min-width:0; height:36px; padding:0 10px; border:1px solid var(--border); border-radius:8px; background:#0d1117; color:#e6edf3; font:inherit; }
+    dialog a { color:var(--down); }
     dialog button.on { border-color:var(--down); color:var(--down); }
   </style>
 </head>
@@ -248,8 +250,10 @@
   <div class="heatmap-area">
     <div class="heatmap-panel active" id="panel-spx-close">
       <div class="heatmap-inner">
-        <iframe id="iframe-spx" src="spx500.html" scrolling="no"></iframe>
+        <iframe id="iframe-spx" data-src="spx500.html" scrolling="no" title="S&amp;P 500 히트맵"></iframe>
       </div>
+      <div class="tm" data-m="us"><div class="tm-head"></div><div class="chips"></div><div class="tm-map"></div>
+        <div class="legend"></div><div class="lists"></div></div>
     </div>
   </div>
 </div>
@@ -264,6 +268,19 @@
   </div>
   <div class="row"><button id="src-login">로그인</button><button id="src-code">연결 코드 복사</button></div>
   <div class="row" id="row-install" hidden><button id="btn-install">이 시세판을 앱으로 설치</button></div>
+  <div class="row" style="margin:0"><button onclick="this.closest('dialog').close()">닫기</button></div>
+</dialog>
+
+<dialog id="us-dlg">
+  <h2>미국 시세 출처</h2>
+  <p id="us-state"></p>
+  <form id="us-form" autocomplete="off">
+    <div class="row"><input id="us-id" placeholder="API Key ID (PK로 시작)" aria-label="API Key ID" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+    <div class="row"><input id="us-secret" type="password" placeholder="Secret Key" aria-label="Secret Key" autocomplete="new-password"></div>
+    <div class="row"><button>저장하고 시세 받기</button></div>
+    <p><a href="https://app.alpaca.markets/signup" target="_blank" rel="noopener noreferrer">알파카</a>의 모의투자(Paper) 키를 넣어 주세요. 키는 본인 계정의 매매일지 저장소에만 보관합니다.</p>
+  </form>
+  <div class="row"><button id="us-login">로그인</button><button id="us-del">키 삭제</button></div>
   <div class="row" style="margin:0"><button onclick="this.closest('dialog').close()">닫기</button></div>
 </dialog>
 
@@ -305,12 +322,12 @@
       document.getElementById('panel-'+i).classList.toggle('on', i===id);
       document.getElementById('btn-'+i).classList.toggle('on', i===id);
     });
-    updateSubTabVisibility(id); applySource();
+    updateSubTabVisibility(id); applySource(); pollUs();
   }
 
   function updateSubTabVisibility(mainId) {
     const bar = document.getElementById('sub-tab-bar');
-    const showIt = isMobile();   /* 미국 탭은 시세 지연 표시만 보인다 */
+    const showIt = isMobile();   /* 미국 탭은 출처 표시만 보인다 */
     bar.classList.toggle('us', mainId === 'us');
     if (showIt) {
       if (!bar.childElementCount) renderSubTabs('kr');
@@ -385,6 +402,7 @@
   const STALE_MS = 3 * 60e3;          /* 장중에 이만큼 갱신이 없으면 노트북이 꺼진 것으로 본다 */
   const KST = 9 * 3600e3;
   let heat = null, user = null, srcError = '', lastDrawn = '';
+  let authReady = false, usKey = null, usKeyRead = false, usHeat = null, usList = null, usCloses = null, usError = '';
   let srcMode = 'auto'; try { if (localStorage.getItem('sv-src') === 'hk') srcMode = 'hk'; } catch (e) {}
 
   const hhmm = ms => new Date(ms + KST).toISOString().slice(11, 16);
@@ -403,14 +421,19 @@
     const label = !own ? '한경 · 20분 지연'
       : heat.closed ? `키움 · ${heat.day.slice(5).replace('-', '/')} 종가`
       : `키움 · ${hhmm(heat.ts)}`;
-    /* 미국 탭에서는 같은 자리에 트레이딩뷰 무료 위젯이 장중에도 직전 종가(End of Day)만 준다는 것을 알린다. 출처 창은 국내 전용이라 누를 수 없게 한다 */
-    const us = document.getElementById('panel-us').classList.contains('on');
+    /* 미국 탭: 알파카 시세가 있으면 직접 그리고, 없으면 직전 종가(End of Day)만 주는 트레이딩뷰 위젯을 보인다 */
+    const us = usOn(), usOwn = usFresh();
+    document.getElementById('panel-us').classList.toggle('own', usOwn);
+    const spx = document.getElementById('iframe-spx');
+    if (us && !usOwn && !usWaiting() && !spx.src) spx.src = spx.dataset.src;
+    const usLabel = !usOwn ? '미국 · 종가 기준' : usHeat.open ? `알파카 · ${hhmm(usHeat.ts)}` : `알파카 · ${usHeat.day.slice(5).replace('-', '/')} 종가`;
     document.querySelectorAll('.src').forEach(b => {
-      b.classList.toggle('live', own && !us); b.classList.toggle('late', us); b.disabled = us;
-      b.querySelector('span').textContent = us ? '미국 · 종가 기준' : label;
+      b.classList.toggle('live', us ? usOwn : own); b.classList.toggle('late', us && !usOwn);
+      b.querySelector('span').textContent = us ? usLabel : label;
     });
     if (own && lastDrawn !== heat.ts) { lastDrawn = heat.ts; drawAll(); }
     if (document.getElementById('src-dlg').open) fillSrc();
+    if (document.getElementById('us-dlg').open) fillUs();
   }
   setInterval(applySource, 10000);
 
@@ -448,7 +471,16 @@
   const avgOf = rows => { const now = rows.reduce((a, r) => a + r[3], 0), base = rows.reduce((a, r) => a + r[3] / (1 + r[5] / 100), 0);
     return base ? (now / base - 1) * 100 : 0; };
   const sector = {};                    /* 시장별로 고른 업종 이름 */
-  let count = 100; try { if (localStorage.getItem('sv-count') === '200') count = 200; } catch (e) {}
+  /* 시총 상위 몇 종목까지 그릴지. 국내 두 시장은 함께 바뀐다 */
+  const SIZES = { kr: [100, 200], us: [100, 200, 500] }, SIZE_KEY = { kr: 'sv-count', us: 'sv-count-us' };
+  const count = { kr: 100, us: isMobile() ? 200 : 500 };
+  for (const g in count) try { const n = Number(localStorage.getItem(SIZE_KEY[g])); if (SIZES[g].includes(n)) count[g] = n; } catch (e) {}
+  const areaOf = k => k === 'us' ? 'us' : 'kr';
+  const NAME = { kospi: '코스피', kosdaq: '코스닥', us: 'S&P 500' };
+  const marketOf = k => k === 'us' ? usHeat : heat && heat.data[k];
+  /* 국내 시총은 억원, 미국 시총은 백만 달러 단위로 들어 있다 */
+  const priceText = (k, v) => k === 'us' ? '$' + v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : won(v);
+  const usCapText = m => m >= 1e6 ? `$${(m / 1e6).toFixed(2)}조` : `$${won(Math.round(m / 100))}억`;
 
   /* 업종 세분화: 키움 업종은 '전기/전자'처럼 넓어서 대표 종목을 직접 나눈다. 여기 없는 종목은 키움 업종을 그대로 쓴다 */
   const THEMES = {
@@ -465,12 +497,13 @@
     '지주': 'SK스퀘어,SK,LG,HD현대,한진칼,LS,GS,CJ,OCI홀딩스,롯데지주,효성,한국앤컴퍼니,영원무역홀딩스,현대지에프홀딩스,오리온홀딩스,SK디스커버리,HDC,두산,한화,아모레퍼시픽홀딩스,하림지주,솔브레인홀딩스,심텍홀딩스,원익홀딩스'
   };
   const THEME_OF = {}; for (const t in THEMES) THEMES[t].split(',').forEach(n => { THEME_OF[n] = t; });
+  /* 국내 분류 이름(GS, CJ 등)이 미국 종목 코드와 겹치므로 미국은 us.json의 업종을 그대로 쓴다 */
   const RENAME = { '제약':'바이오', '보험':'금융', '증권':'금융' };
-  const sectorOf = (m, r) => { const s = m.sectors[r[2]]; return THEME_OF[r[1]] || RENAME[s] || s.replace(/\//g, '·'); };
+  const sectorOf = (m, r) => { const s = m.sectors[r[2]]; if (m === usHeat) return s; return THEME_OF[r[1]] || RENAME[s] || s.replace(/\//g, '·'); };
 
   /* 시총 상위 count개를 업종별로 묶는다 */
-  function groupsOf(m) {
-    const rows = m.rows.slice().sort((a, b) => b[3] - a[3]).slice(0, count);
+  function groupsOf(k, m) {
+    const rows = m.rows.slice().sort((a, b) => b[3] - a[3]).slice(0, count[areaOf(k)]);
     const by = new Map(); rows.forEach(r => { const n = sectorOf(m, r); by.has(n) ? by.get(n).push(r) : by.set(n, [r]); });
     const groups = [...by].map(([name, rows]) => ({ name, rows }))
       .map(g => ({ ...g, v: g.rows.reduce((a, r) => a + r[3], 0), avg: avgOf(g.rows) })).sort((a, b) => b.v - a.v);
@@ -478,24 +511,24 @@
   }
 
   function drawBox(box) {
-    const k = box.dataset.m, m = heat && heat.data[k]; if (!m) return;
-    const { rows, groups } = groupsOf(m); box.classList.toggle('dense', count === 200);
+    const k = box.dataset.m, m = marketOf(k); if (!m) return;
+    const { rows, groups } = groupsOf(k, m), size = count[areaOf(k)]; box.classList.toggle('dense', size >= 200);
     if (!groups.some(g => g.name === sector[k])) sector[k] = '';
     const up = rows.filter(r => r[5] > 0).length, dn = rows.filter(r => r[5] < 0).length, flat = rows.length - up - dn, avg = avgOf(rows);
-    const plain = rows.reduce((a, r) => a + r[5], 0) / rows.length, ix = heat.data.index && heat.data.index[k];   /* 지수 [값, 등락폭, 등락률] */
+    const plain = rows.reduce((a, r) => a + r[5], 0) / rows.length, ix = k === 'us' ? null : heat.data.index && heat.data.index[k];   /* 지수 [값, 등락폭, 등락률] */
     const two = v => Math.abs(v).toLocaleString('ko-KR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    box.querySelector('.tm-head').innerHTML = `<div class="tm-name">${k === 'kospi' ? '코스피' : '코스닥'}${ix ? `<em>${two(ix[0])}</em><small class="${cls(ix[2])}">${ix[1] ? (ix[2] < 0 ? '−' : '+') + two(ix[1]) + ' ' : ''}${pct(ix[2])}</small>` : ''}</div>`
+    box.querySelector('.tm-head').innerHTML = `<div class="tm-name">${esc(NAME[k])}${k === 'us' && m.spy ? `<small title="S&amp;P 500을 따르는 ETF">SPY ${priceText(k, m.spy[0])} <span class="${cls(m.spy[1])}">${pct(m.spy[1])}</span></small>` : ''}${ix ? `<em>${two(ix[0])}</em><small class="${cls(ix[2])}">${ix[1] ? (ix[2] < 0 ? '−' : '+') + two(ix[1]) + ' ' : ''}${pct(ix[2])}</small>` : ''}</div>`
       + `<div class="breadth"><p><span>상승<b class="u">${up}</b></span><span>보합<b>${flat}</b></span><span>하락<b class="d">${dn}</b></span></p>`
       + `<div><i style="flex:${up};background:var(--up)"></i><i style="flex:${flat};background:#4a556d"></i><i style="flex:${dn};background:var(--down)"></i></div></div>`
       + `<div class="avgs"><span>시총 가중<b class="${cls(avg)}">${pct(avg)}</b></span><span>단순 평균<b class="${cls(plain)}">${pct(plain)}</b></span></div>`
-      + `<div class="seg tm-size">${[100, 200].map(n => `<button data-n="${n}" class="${n === count ? 'on' : ''}" title="시총 상위 ${n}종목">${n}</button>`).join('')}</div>`;
+      + `<div class="seg tm-size">${SIZES[areaOf(k)].map(n => `<button data-n="${n}" class="${n === size ? 'on' : ''}" title="시총 상위 ${n}종목">${n}</button>`).join('')}</div>`;
     const chips = box.querySelector('.chips'), left = chips.scrollLeft;
     chips.innerHTML = [{ name: '' }, ...groups].map(g => `<button data-s="${esc(g.name)}" class="${g.name === sector[k] ? 'on' : ''}">${esc(g.name || '전체')}</button>`).join('');
     chips.scrollLeft = left;
     box.querySelector('.legend').innerHTML = `<div>${[-5, -3, -1, 0, 1, 3, 5].map(v => `<i style="background:${tileColor(v)}">${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v)}</i>`).join('')}</div>`
       + '<span>면적 시가총액</span><span>색 전일 대비 등락률(%)</span>';
     const sorted = rows.slice().sort((a, b) => b[5] - a[5]), secs = groups.slice().sort((a, b) => b.avg - a.avg);
-    const stock = r => `<button data-c="${esc(r[0])}"><span>${esc(r[1])}</span><small>${won(r[4])}</small><b class="${cls(r[5])}">${pct(r[5])}</b></button>`;
+    const stock = r => `<button data-c="${esc(r[0])}"><span>${esc(r[1])}</span><small>${priceText(k, r[4])}</small><b class="${cls(r[5])}">${pct(r[5])}</b></button>`;
     /* 업종은 위아래 끝에서 고르게, 가장 오른 3개와 가장 내린 2개 */
     const ends = secs.length > 5 ? [...secs.slice(0, 3), ...secs.slice(-2)] : secs;
     box.querySelector('.lists').innerHTML = `<section><h3>업종 등락</h3>${ends.map(g => `<button data-s="${esc(g.name)}"><span>${esc(g.name)}</span><small>${g.rows.length}종목</small><b class="${cls(g.avg)}">${pct(g.avg)}</b></button>`).join('')}</section>`
@@ -521,10 +554,10 @@
   }
 
   function drawMap(box, groups) {
-    const k = box.dataset.m, m = heat && heat.data[k], map = box.querySelector('.tm-map');
+    const k = box.dataset.m, m = marketOf(k), map = box.querySelector('.tm-map');
     const W = map.clientWidth, H = map.clientHeight;
     if (!m || !W || !H) return;
-    const only = sector[k], list = (groups || groupsOf(m).groups).filter(g => !only || g.name === only);
+    const only = sector[k], list = (groups || groupsOf(k, m).groups).filter(g => !only || g.name === only);
     /* 같은 종목의 칸은 재사용해 색이 부드럽게 바뀌게 한다 */
     const old = map._tiles || {}, tiles = {};
     map.querySelectorAll('.tm-sec').forEach(e => e.remove());
@@ -540,7 +573,7 @@
         const f = Math.min((w - 10) / Math.max(emOf(r[1]), 3.4), (h - 6) / 2.3, 14 + Math.sqrt(w * h) / 28, 38), big = f >= 10.5;
         e.classList.toggle('sm', !big);
         if (big) { e.style.fontSize = f + 'px';
-          e.innerHTML = `<span>${esc(r[1])}</span><span>${pct(r[5])}</span>` + (f >= 18 && h > f * 3.6 ? `<span>${won(r[4])}</span>` : '');
+          e.innerHTML = `<span>${esc(r[1])}</span><span>${pct(r[5])}</span>` + (f >= 18 && h > f * 3.6 ? `<span>${priceText(k, r[4])}</span>` : '');
         } else smallLabel(e, r, w, h);
       });
     });
@@ -552,9 +585,9 @@
   const tip = document.getElementById('tip');
   function hideTip() { tip.style.display = 'none'; document.querySelectorAll('.tm-t.sel').forEach(e => e.classList.remove('sel')); }
   function showTip(box, code, x, y) {
-    const m = heat.data[box.dataset.m], r = m.rows.find(v => v[0] === code); if (!r) return;
-    tip.innerHTML = `<h4>${esc(r[1])} <small>${esc(r[0])}</small></h4><strong class="${cls(r[5])}">${won(r[4])}원 ${pct(r[5])}</strong>`
-      + `<p>시가총액 <b>${capText(r[3])}</b></p><p>업종 <b>${esc(sectorOf(m, r))}</b></p>`;
+    const k = box.dataset.m, m = marketOf(k), r = m && m.rows.find(v => v[0] === code); if (!r) return;
+    tip.innerHTML = `<h4>${esc(r[6] || r[1])} <small>${esc(r[0])}</small></h4><strong class="${cls(r[5])}">${priceText(k, r[4])}${k === 'us' ? '' : '원'} ${pct(r[5])}</strong>`
+      + `<p>시가총액 <b>${k === 'us' ? usCapText(r[3]) : capText(r[3])}</b></p><p>업종 <b>${esc(sectorOf(m, r))}</b></p>`;
     tip.style.display = 'block';
     const w = tip.offsetWidth, h = tip.offsetHeight;
     tip.style.left = Math.max(8, x + 16 + w > innerWidth - 8 ? x - w - 16 : x + 16) + 'px';
@@ -581,7 +614,7 @@
       e.stopPropagation();
       if (b.dataset.c) return b.classList.contains('sel') ? hideTip() : pick(box, b.dataset.c);
       hideTip();
-      if (b.dataset.n) { count = Number(b.dataset.n); try { localStorage.setItem('sv-count', count); } catch (x) {} return drawAll(); }
+      if (b.dataset.n) { const g = areaOf(box.dataset.m); count[g] = Number(b.dataset.n); try { localStorage.setItem(SIZE_KEY[g], count[g]); } catch (x) {} return drawAll(); }
       sector[box.dataset.m] = sector[box.dataset.m] === b.dataset.s ? '' : b.dataset.s; drawBox(box);
       const on = box.querySelector('.chips .on'); if (on) on.scrollIntoView({ block: 'nearest', inline: 'center' });
     });
@@ -590,7 +623,7 @@
 
   /* ---- 출처 창 ---- */
   let fb = null;
-  function openSrc() { document.getElementById('src-dlg').showModal(); fillSrc(); }
+  function openSrc() { if (usOn()) { document.getElementById('us-dlg').showModal(); fillUs(); } else { document.getElementById('src-dlg').showModal(); fillSrc(); } }
   /* 지수가 안 나올 때 이유를 알려 준다 */
   function indexNote() {
     const d = heat.data;
@@ -619,6 +652,107 @@
     try { await navigator.clipboard.writeText(user.refreshToken); e.target.textContent = '복사됨 · 수집기에만 붙여넣기'; }
     catch (x) { e.target.textContent = '복사하지 못했습니다'; }
   };
+
+  /* ===== 미국 히트맵: 알파카 무료 시세(IEX 거래소 실시간)를 브라우저에서 직접 받는다 ===== */
+  const usOn = () => document.getElementById('panel-us').classList.contains('on');
+  /* open: 정규장 중. 조회 오류가 3분 넘게 이어지면 트레이딩뷰 종가 화면으로 바꾼다 */
+  const usFresh = () => !!usHeat && (!usError || Date.now() - usHeat.ts < STALE_MS);
+  const usWaiting = () => ((!authReady && performance.now() < 10000) || (user && !usKeyRead) || (usKey && !usError)) && !srcError;
+
+  async function alpaca(path) {
+    const res = await fetch('https://data.alpaca.markets/v2/stocks/' + path, { headers: { 'APCA-API-KEY-ID': usKey.id, 'APCA-API-SECRET-KEY': usKey.secret } });
+    if (res.ok) return res.json();
+    const why = await res.json().catch(() => ({}));
+    throw Object.assign(new Error(why.message || res.statusText), { status: res.status });
+  }
+  /* 뉴욕 날짜와 시각(분) */
+  function nyNow(ms) {
+    const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
+      .formatToParts(ms).map(x => [x.type, x.value]));
+    return { day: `${p.year}-${p.month}-${p.day}`, min: p.hour * 60 + Number(p.minute) };
+  }
+  /* 전 거래소(SIP) 일봉 종가. 무료 계정은 15분 이전 자료까지 받을 수 있다. { 종목: { 날짜: 종가 } } */
+  async function loadCloses(symbols) {
+    const out = {}, now = Date.now(), iso = ms => new Date(ms).toISOString().slice(0, 19) + 'Z';
+    let page = '';
+    do {
+      const d = await alpaca(`bars?symbols=${symbols}&timeframe=1Day&start=${iso(now - 8 * 864e5)}&end=${iso(now - 16 * 60e3)}&feed=sip&adjustment=split&limit=10000${page && '&page_token=' + encodeURIComponent(page)}`);
+      for (const s in d.bars) d.bars[s].forEach(b => { (out[s] = out[s] || {})[nyNow(Date.parse(b.t)).day] = b.c; });
+      page = d.next_page_token;
+    } while (page);
+    return out;
+  }
+  /* 한 종목의 [가격, 등락률]. 정규장 기준이며 day는 가장 최근 거래일 */
+  function quoteOf(snap, closes, day, settled) {
+    const bar = snap && snap.dailyBar, prev = snap && snap.prevDailyBar, barDay = bar && nyNow(Date.parse(bar.t)).day;
+    const past = Object.keys(closes || {}).filter(d => d < day).sort().pop();
+    const base = past ? closes[past] : barDay === day ? prev && prev.c : bar && bar.c;
+    const today = closes && closes[day], live = barDay === day ? bar.c : 0;
+    const price = (settled ? today || live : live || today) || base;
+    return price && base ? [price, (price / base - 1) * 100] : null;
+  }
+  const US_EVERY = 60e3, CLOSES_EVERY = 15 * 60e3;
+  let usBusy = false, usLast = 0;
+  async function pollUs() {
+    if (!usKey || usBusy || !usOn() || document.hidden || Date.now() - usLast < US_EVERY - 1000) return;
+    usBusy = true; usLast = Date.now(); const key = usKey;
+    try {
+      if (!usList) { const res = await fetch('us.json'); if (!res.ok) throw new Error('종목 목록을 불러오지 못했습니다.'); usList = await res.json(); }
+      const all = ['SPY', ...usList.rows.map(r => r[0])], parts = [all.slice(0, 250), all.slice(250)].map(p => p.join(','));
+      const snaps = Object.assign({}, ...await Promise.all(parts.map(p => alpaca(`snapshots?symbols=${p}&feed=iex`))));
+      if (!snaps.SPY || !snaps.SPY.dailyBar) throw new Error('시세가 비어 있습니다.');
+      if (!usCloses || Date.now() - usCloses.ts > CLOSES_EVERY) {
+        /* 종가 자료를 못 받아도 IEX 시세만으로 그린다 */
+        try { usCloses = { ts: Date.now(), data: Object.assign({}, ...await Promise.all(parts.map(loadCloses))) }; }
+        catch (e) { usCloses = { ts: Date.now(), data: usCloses ? usCloses.data : {}, error: e.message }; }
+      }
+      if (key !== usKey) return;                /* 받는 동안 키가 바뀌거나 지워졌다 */
+      const now = nyNow(Date.now()), day = nyNow(Date.parse(snaps.SPY.dailyBar.t)).day;
+      const open = day === now.day && now.min >= 570 && now.min < 960;
+      /* 마감 후 확정 종가까지 받은 뒤에만 그 값을 쓴다 */
+      const settled = !open && (day < now.day || nyNow(usCloses.ts - 16 * 60e3).min >= 960);
+      const quote = s => quoteOf(snaps[s], usCloses.data[s], day, settled);
+      const rows = usList.rows.flatMap(([s, name, sec, shares]) => { const q = quote(s); return q ? [[s, s, sec, shares * q[0], q[0], q[1], name]] : []; });
+      usHeat = { ts: Date.now(), day, open, sectors: usList.sectors, rows, spy: quote('SPY') }; usError = '';
+      drawBox(document.querySelector('.tm[data-m="us"]'));
+    } catch (e) {
+      if (key === usKey) usError = e.status === 401 || e.status === 403 ? '알파카가 키를 받아들이지 않았습니다. Key ID와 Secret Key를 다시 확인해 주세요.'
+        : e.status === 429 ? '알파카의 분당 호출 한도를 넘었습니다. 잠시 뒤 다시 받습니다.' : '알파카 시세를 받지 못했습니다: ' + e.message;
+    } finally { usBusy = false; if (key !== usKey) usLast = 0; applySource(); if (key !== usKey) pollUs(); }
+  }
+  setInterval(pollUs, 5000);
+  document.addEventListener('visibilitychange', pollUs);
+  /* 저장된 키가 도착하거나 바뀌었을 때 */
+  function setUsKey(k) {
+    usKeyRead = true;
+    if (k && usKey && k.id === usKey.id && k.secret === usKey.secret) return applySource();
+    usKey = k; usHeat = null; usCloses = null; usError = ''; usLast = 0; applySource(); pollUs();
+  }
+
+  function fillUs() {
+    document.getElementById('us-state').textContent = srcError ? srcError
+      : !user ? '매매일지와 같은 구글 계정으로 로그인하면 미국 시세를 연결할 수 있습니다. 지금은 트레이딩뷰의 직전 종가 화면입니다.'
+      : usError ? usError
+      : !usKey ? '알파카 무료 키를 넣으면 장중 시세로 히트맵을 그립니다. 지금은 트레이딩뷰의 직전 종가 화면입니다.'
+      : !usHeat ? '시세를 받는 중입니다.'
+      : `알파카에서 ${hhmm(usHeat.ts)}에 ${usHeat.rows.length}종목을 받았습니다. 장중에는 IEX 거래소 체결가 기준으로 1분마다 갱신해 다른 사이트와 조금 다를 수 있습니다.`
+        + (usCloses && usCloses.error ? ` 전일 종가도 IEX 기준입니다(${usCloses.error}).` : '');
+    document.getElementById('us-form').hidden = !user || (!!usKey && !usError);
+    document.getElementById('us-login').style.display = user ? 'none' : '';
+    document.getElementById('us-del').style.display = usKey ? '' : 'none';
+  }
+  document.getElementById('us-login').onclick = () => fb && fb.login();
+  document.getElementById('us-form').onsubmit = async e => {
+    e.preventDefault();
+    const id = document.getElementById('us-id'), secret = document.getElementById('us-secret'), state = document.getElementById('us-state');
+    const k = { id: id.value.trim(), secret: secret.value.trim() };
+    if (!/^PK[A-Z0-9]+$/i.test(k.id) || !/^[\x21-\x7e]+$/.test(k.secret)) { state.textContent = '모의투자(Paper) 키를 넣어 주세요. Key ID는 PK로 시작합니다.'; return; }
+    try { await fb.saveUsKey(k); id.value = secret.value = ''; }
+    catch (x) { state.textContent = '키를 저장하지 못했습니다: ' + (x.code || x.message); }
+  };
+  document.getElementById('us-del').onclick = async () => {
+    try { await fb.saveUsKey(null); } catch (x) { document.getElementById('us-state').textContent = '키를 지우지 못했습니다: ' + (x.code || x.message); }
+  };
   applySource();
 </script>
 
@@ -629,11 +763,16 @@
     const [A, U, D] = await Promise.all(['app', 'auth', 'firestore'].map(n => import(V + 'firebase-' + n + '.js')));
     const app = A.initializeApp({ apiKey:'AIzaSyA5IE4j6wvMUd0s0TyLeEOay22ypo83g4Q', authDomain:'trading-journal0.firebaseapp.com',
       projectId:'trading-journal0', appId:'1:100499688630:web:adc3e5e1021966aa89ea17' });
-    const auth = U.getAuth(app), db = D.getFirestore(app); let off = null;
+    const auth = U.getAuth(app), db = D.getFirestore(app); let off = null, offUs = null;
+    const usDoc = D.doc(db, 'journal', 'main', 'meta', 'us');
     fb = { logout: () => U.signOut(auth),
+      saveUsKey: k => k ? D.setDoc(usDoc, k) : D.deleteDoc(usDoc),
       login: () => U.signInWithPopup(auth, new U.GoogleAuthProvider()).catch(e => { srcError = '로그인하지 못했습니다: ' + e.code; applySource(); }) };
     U.onAuthStateChanged(auth, u => {
-      user = u; srcError = ''; off && off(); off = null; heat = null;
+      user = u; authReady = true; srcError = ''; off && off(); off = null; heat = null;
+      offUs && offUs(); offUs = null; setUsKey(null); usKeyRead = !u;
+      if (u) offUs = D.onSnapshot(usDoc, d => { const v = d.data(); setUsKey(v && v.id && v.secret ? { id:v.id, secret:v.secret } : null); },
+        e => { setUsKey(null); usError = '저장된 키를 읽지 못했습니다: ' + e.code; applySource(); });
       if (u) off = D.onSnapshot(D.doc(db, 'journal', 'main', 'meta', 'heat'), d => {
         try { const v = d.data(); heat = v ? { ts:Number(v.ts), day:v.day, closed:v.closed, data:JSON.parse(v.data) } : null; srcError = ''; }
         catch (e) { heat = null; srcError = '받은 시세를 읽지 못했습니다.'; }
