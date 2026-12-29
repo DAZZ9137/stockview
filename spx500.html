@@ -13,23 +13,17 @@
 <body>
 <div class="tradingview-widget-container">
   <div class="tradingview-widget-container__widget"></div>
-  <script type="text/javascript" src="https://s3.tradingview.com/external-embedding/embed-widget-stock-heatmap.js" async>
-  {
-    "dataSource": "SPX500",
-    "blockSize": "market_cap_basic",
-    "blockColor": "change",
-    "grouping": "sector",
-    "locale": "en",
-    "colorTheme": "dark",
-    "exchanges": [],
-    "hasTopBar": true,
-    "isDataSetEnabled": true,
-    "isZoomEnabled": true,
-    "hasSymbolTooltip": true,
-    "isMonoSize": false,
-    "width": "100%",
-    "height": "100%"
-  }
+  <script>
+    /* ?color=premarket_change 를 붙이면 프리마켓 등락률로 칠한다 */
+    const s = document.createElement('script');
+    s.src = 'https://s3.tradingview.com/external-embedding/embed-widget-stock-heatmap.js'; s.async = true;
+    s.textContent = JSON.stringify({
+      dataSource: 'SPX500', blockSize: 'market_cap_basic',
+      blockColor: new URLSearchParams(location.search).get('color') === 'premarket_change' ? 'premarket_change' : 'change',
+      grouping: 'sector', locale: 'kr', colorTheme: 'dark', exchanges: [], hasTopBar: true, isDataSetEnabled: true,
+      isZoomEnabled: true, hasSymbolTooltip: true, isMonoSize: false, width: '100%', height: '100%'
+    });
+    document.querySelector('.tradingview-widget-container').append(s);
   </script>
 </div>
 </body>

@@ -178,7 +178,7 @@
       .lists section + section { border-left:0; border-top:1px solid var(--line); }
       .lists button { height:38px; font-size:14px; }
     }
-    @media (max-width:374px) { .brand { display:none; } }
+    @media (max-width:430px) { .brand { display:none; } }
     @media (prefers-reduced-motion:reduce) { .tm-t { transition:none; } }
 
     dialog { margin:auto; width:min(360px,calc(100vw - 32px)); padding:18px; border:1px solid var(--border); border-radius:12px;
@@ -216,6 +216,7 @@
   <div class="seg">
     <button class="on" id="btn-kr" onclick="showMain('kr')">국내</button>
     <button id="btn-us" onclick="showMain('us')">미국</button>
+    <button id="btn-pre" onclick="showMain('pre')">프리마켓</button>
   </div>
   <div class="out">
     <button onclick="openLive('kr')" title="야선지지 히트맵을 새 탭으로 열기">야선 ↗</button>
@@ -322,11 +323,12 @@
   }
 
   function showMain(id) {
-    ['kr','us'].forEach(i => {
-      document.getElementById('panel-'+i).classList.toggle('on', i===id);
-      document.getElementById('btn-'+i).classList.toggle('on', i===id);
-    });
-    updateSubTabVisibility(id); applySource(); pollUs();
+    /* 프리마켓은 미국 화면을 함께 쓴다 */
+    const panel = id === 'kr' ? 'kr' : 'us';
+    ['kr','us'].forEach(i => document.getElementById('panel-'+i).classList.toggle('on', i===panel));
+    ['kr','us','pre'].forEach(i => document.getElementById('btn-'+i).classList.toggle('on', i===id));
+    if (panel === 'us') setUsMode(id);
+    updateSubTabVisibility(panel); applySource(); pollUs();
   }
 
   function updateSubTabVisibility(mainId) {
@@ -407,6 +409,7 @@
   const KST = 9 * 3600e3;
   let heat = null, user = null, srcError = '', lastDrawn = '';
   let authReady = false, usKey = null, usKeyRead = false, usHeat = null, usList = null, usCloses = null, usError = '';
+  let usMode = 'us', usPre = null;      /* us: 정규장, pre: 프리마켓 */
   let srcMode = 'auto'; try { if (localStorage.getItem('sv-src') === 'hk') srcMode = 'hk'; } catch (e) {}
 
   const hhmm = ms => new Date(ms + KST).toISOString().slice(11, 16);
@@ -429,8 +432,10 @@
     const us = usOn(), usOwn = usFresh();
     document.getElementById('panel-us').classList.toggle('own', usOwn);
     const spx = document.getElementById('iframe-spx');
-    if (us && !usOwn && !usWaiting() && !spx.src) spx.src = spx.dataset.src;
-    const usLabel = !usOwn ? '미국 · 종가 기준' : usHeat.open ? `알파카 · ${hhmm(usHeat.ts)}` : `알파카 · ${usHeat.day.slice(5).replace('-', '/')} 종가`;
+    const spxSrc = spx.dataset.src + (usMode === 'pre' ? '?color=premarket_change' : '');
+    if (us && !usOwn && !usWaiting() && spx.getAttribute('src') !== spxSrc) spx.src = spxSrc;
+    const usLabel = usMode === 'pre' ? !usOwn ? '트레이딩뷰 · 프리마켓' : usPre.live ? '프리마켓 · 15분 지연' : `프리마켓 · ${usPre.day.slice(5).replace('-', '/')} 마감`
+      : !usOwn ? '미국 · 종가 기준' : usHeat.open ? `알파카 · ${hhmm(usHeat.ts)}` : `알파카 · ${usHeat.day.slice(5).replace('-', '/')} 종가`;
     document.querySelectorAll('.src').forEach(b => {
       b.classList.toggle('live', us ? usOwn : own); b.classList.toggle('late', us && !usOwn);
       b.querySelector('span').textContent = us ? usLabel : label;
@@ -461,18 +466,19 @@
     }
     return out;
   }
-  /* 등락률 ±5%에서 가장 진해지는 색. 0%는 배경에 가까운 회색 */
-  function tileColor(r) {
-    const t = Math.pow(Math.min(Math.abs(r) / 5, 1), 0.75), zero = [40, 46, 60], to = r > 0 ? [205, 58, 66] : [54, 98, 204];
+  /* 등락률 ±max%에서 가장 진해지는 색. 0%는 배경에 가까운 회색 */
+  function tileColor(r, max = 5) {
+    const t = Math.pow(Math.min(Math.abs(r) / max, 1), 0.75), zero = [40, 46, 60], to = r > 0 ? [205, 58, 66] : [54, 98, 204];
     return `rgb(${zero.map((v, i) => Math.round(v + (to[i] - v) * t))})`;
   }
   const pct = r => { const v = Math.abs(r).toFixed(2); return (v === '0.00' ? '' : r > 0 ? '+' : '−') + v + '%'; };
+  const rateText = r => r[8] ? '–' : pct(r[5]);   /* r[8]: 프리마켓 체결이 없는 종목 */
   const cls = v => v >= 0.005 ? 'u' : v <= -0.005 ? 'd' : '';
   const esc = t => String(t).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
   const won = v => v.toLocaleString('ko-KR');
   const capText = e => e >= 1e4 ? `${(e / 1e4).toFixed(e >= 1e5 ? 0 : 1)}조원` : `${won(e)}억원`;   /* 시총 단위: 억원 */
   /* 전일 시가총액 기준 가중평균 */
-  const avgOf = rows => { const now = rows.reduce((a, r) => a + r[3], 0), base = rows.reduce((a, r) => a + r[3] / (1 + r[5] / 100), 0);
+  const avgOf = all => { const rows = all.filter(r => !r[8]), now = rows.reduce((a, r) => a + r[3], 0), base = rows.reduce((a, r) => a + r[3] / (1 + r[5] / 100), 0);
     return base ? (now / base - 1) * 100 : 0; };
   const sector = {};                    /* 시장별로 고른 업종 이름 */
   /* 시총 상위 몇 종목까지 그릴지. 국내 두 시장은 함께 바뀐다 */
@@ -484,7 +490,8 @@
   /* 미국은 받은 시세 하나로 두 지수를 나눠 보여 준다. bit는 us.json의 소속 지수 표시 */
   const US_INDEX = { spx: { name: 'S&P 500', etf: 'SPY', bit: 1 }, ndx: { name: '나스닥 100', etf: 'QQQ', bit: 2 } };
   let usIndex = 'spx'; try { if (localStorage.getItem('sv-us-index') === 'ndx') usIndex = 'ndx'; } catch (e) {}
-  const usView = () => { const x = US_INDEX[usIndex]; return usHeat && { sectors: usHeat.sectors, rows: usHeat.rows.filter(r => r[7] & x.bit), etf: x.etf, etfQuote: usHeat.etf[x.etf] }; };
+  const usView = () => { const x = US_INDEX[usIndex], h = usMode === 'pre' ? usPre : usHeat;
+    return h && { sectors: usList.sectors, rows: h.rows.filter(r => r[7] & x.bit), etf: x.etf, etfQuote: h.etf[x.etf], pre: usMode === 'pre' }; };
   const marketOf = k => k === 'us' ? usView() : heat && heat.data[k];
   /* 나스닥 100은 종목이 적어 항상 전부 그린다 */
   const sizeOf = k => k === 'us' && usIndex === 'ndx' ? 101 : count[areaOf(k)];
@@ -529,18 +536,18 @@
     const { rows, groups } = groupsOf(k, m), size = sizeOf(k); box.classList.toggle('dense', size >= 200);
     if (!groups.some(g => g.name === sector[k])) sector[k] = '';
     const up = rows.filter(r => r[5] > 0).length, dn = rows.filter(r => r[5] < 0).length, flat = rows.length - up - dn, avg = avgOf(rows);
-    const plain = rows.reduce((a, r) => a + r[5], 0) / rows.length, ix = k === 'us' ? null : heat.data.index && heat.data.index[k];   /* 지수 [값, 등락폭, 등락률] */
+    const traded = rows.filter(r => !r[8]), plain = traded.reduce((a, r) => a + r[5], 0) / (traded.length || 1), ix = k === 'us' ? null : heat.data.index && heat.data.index[k];   /* 지수 [값, 등락폭, 등락률] */
     const two = v => Math.abs(v).toLocaleString('ko-KR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     box.querySelector('.tm-head').innerHTML = `<div class="tm-name">${k === 'us' ? usTitle(m) : NAME[k]}${ix ? `<em>${two(ix[0])}</em><small class="${cls(ix[2])}">${ix[1] ? (ix[2] < 0 ? '−' : '+') + two(ix[1]) + ' ' : ''}${pct(ix[2])}</small>` : ''}</div>`
-      + `<div class="breadth"><p><span>상승<b class="u">${up}</b></span><span>보합<b>${flat}</b></span><span>하락<b class="d">${dn}</b></span></p>`
+      + `<div class="breadth"><p><span>상승<b class="u">${up}</b></span><span>${m.pre ? '보합·미체결' : '보합'}<b>${flat}</b></span><span>하락<b class="d">${dn}</b></span></p>`
       + `<div><i style="flex:${up};background:var(--up)"></i><i style="flex:${flat};background:#4a556d"></i><i style="flex:${dn};background:var(--down)"></i></div></div>`
       + `<div class="avgs"><span>시총 가중<b class="${cls(avg)}">${pct(avg)}</b></span><span>단순 평균<b class="${cls(plain)}">${pct(plain)}</b></span></div>`
       + (k === 'us' && usIndex === 'ndx' ? '' : `<div class="seg tm-size">${SIZES[areaOf(k)].map(n => `<button data-n="${n}" class="${n === size ? 'on' : ''}" title="시총 상위 ${n}종목">${n}</button>`).join('')}</div>`);
     const chips = box.querySelector('.chips'), left = chips.scrollLeft;
     chips.innerHTML = [{ name: '' }, ...groups].map(g => `<button data-s="${esc(g.name)}" class="${g.name === sector[k] ? 'on' : ''}">${esc(g.name || '전체')}</button>`).join('');
     chips.scrollLeft = left;
-    box.querySelector('.legend').innerHTML = `<div>${[-5, -3, -1, 0, 1, 3, 5].map(v => `<i style="background:${tileColor(v)}">${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v)}</i>`).join('')}</div>`
-      + '<span>면적 시가총액</span><span>색 전일 대비 등락률(%)</span>';
+    box.querySelector('.legend').innerHTML = `<div>${(m.pre ? [-2, -1, -0.5, 0, 0.5, 1, 2] : [-5, -3, -1, 0, 1, 3, 5]).map(v => `<i style="background:${tileColor(v, m.pre ? 2 : 5)}">${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v)}</i>`).join('')}</div>`
+      + '<span>면적 시가총액</span><span>' + (m.pre ? '색 전일 종가 대비 프리마켓 등락률(%)' : '색 전일 대비 등락률(%)') + '</span>';
     const sorted = rows.slice().sort((a, b) => b[5] - a[5]), secs = groups.slice().sort((a, b) => b.avg - a.avg);
     const stock = r => `<button data-c="${esc(r[0])}"><span>${esc(r[1])}</span><small>${priceText(k, r[4])}</small><b class="${cls(r[5])}">${pct(r[5])}</b></button>`;
     /* 업종은 위아래 끝에서 고르게, 가장 오른 3개와 가장 내린 2개 */
@@ -561,8 +568,8 @@
     f = Math.min(f, Math.max(8, room / emOf(name.slice(0, 2).join(''))));
     let n = name.length; while (n && emOf(name.slice(0, n).join('')) * f > room) n--;
     if (f < 7.8 || !n) { e.textContent = ''; return; }
-    const full = pct(r[5]), v = Math.abs(r[5]), sign = full[0] === '+' || full[0] === '−' ? full[0] : '';
-    const num = two && [full, full.slice(0, -1), sign + v.toFixed(1), sign + Math.round(v)].map(t => /[1-9]/.test(t) ? t : t.replace(/^[+−]/, '')).find(t => emOf(t) * f * 0.92 <= room);
+    const full = rateText(r), v = Math.abs(r[5]), sign = full[0] === '+' || full[0] === '−' ? full[0] : '';
+    const num = two && (r[8] ? [full] : [full, full.slice(0, -1), sign + v.toFixed(1), sign + Math.round(v)]).map(t => /[1-9]/.test(t) ? t : t.replace(/^[+−]/, '')).find(t => emOf(t) * f * 0.92 <= room);
     e.style.fontSize = f + 'px';
     e.innerHTML = `<span>${esc(name.slice(0, n).join('').trim())}</span>` + (num ? `<span>${num}</span>` : '');
   }
@@ -583,11 +590,11 @@
       squarify(g.i.rows.map(r => ({ r, v: r[3] })), gx, gy + head, gw, gh - head).forEach(t => {
         const r = t.i.r, w = t.w - 1.5, h = t.h - 1.5; let e = old[r[0]];
         if (!e) { e = document.createElement('div'); e.className = 'tm-t'; e.dataset.c = r[0]; map.append(e); }
-        tiles[r[0]] = e; place(e, t.x, t.y, w, h); e.style.backgroundColor = tileColor(r[5]);
+        tiles[r[0]] = e; place(e, t.x, t.y, w, h); e.style.backgroundColor = tileColor(r[5], m.pre ? 2 : 5);
         const f = Math.min((w - 10) / Math.max(emOf(r[1]), 3.4), (h - 6) / 2.3, 14 + Math.sqrt(w * h) / 28, 38), big = f >= 10.5;
         e.classList.toggle('sm', !big);
         if (big) { e.style.fontSize = f + 'px';
-          e.innerHTML = `<span>${esc(r[1])}</span><span>${pct(r[5])}</span>` + (f >= 18 && h > f * 3.6 ? `<span>${priceText(k, r[4])}</span>` : '');
+          e.innerHTML = `<span>${esc(r[1])}</span><span>${rateText(r)}</span>` + (f >= 18 && h > f * 3.6 ? `<span>${priceText(k, r[4])}</span>` : '');
         } else smallLabel(e, r, w, h);
       });
     });
@@ -600,7 +607,7 @@
   function hideTip() { tip.style.display = 'none'; document.querySelectorAll('.tm-t.sel').forEach(e => e.classList.remove('sel')); }
   function showTip(box, code, x, y) {
     const k = box.dataset.m, m = marketOf(k), r = m && m.rows.find(v => v[0] === code); if (!r) return;
-    tip.innerHTML = `<h4>${esc(r[6] || r[1])} <small>${esc(r[0])}</small></h4><strong class="${cls(r[5])}">${priceText(k, r[4])}${k === 'us' ? '' : '원'} ${pct(r[5])}</strong>`
+    tip.innerHTML = `<h4>${esc(r[6] || r[1])} <small>${esc(r[0])}</small></h4><strong class="${cls(r[5])}">${priceText(k, r[4])}${k === 'us' ? '' : '원'} ${rateText(r)}</strong>` + (r[8] ? '<p>프리마켓 체결 없음(전일 종가)</p>' : '')
       + `<p>시가총액 <b>${k === 'us' ? usCapText(r[3]) : capText(r[3])}</b></p><p>업종 <b>${esc(sectorOf(m, r))}</b></p>`;
     tip.style.display = 'block';
     const w = tip.offsetWidth, h = tip.offsetHeight;
@@ -671,7 +678,7 @@
   /* ===== 미국 히트맵: 알파카 무료 시세(IEX 거래소 실시간)를 브라우저에서 직접 받는다 ===== */
   const usOn = () => document.getElementById('panel-us').classList.contains('on');
   /* open: 정규장 중. 조회 오류가 3분 넘게 이어지면 트레이딩뷰 종가 화면으로 바꾼다 */
-  const usFresh = () => !!usHeat && (!usError || Date.now() - usHeat.ts < STALE_MS);
+  const usFresh = () => { const h = usMode === 'pre' ? usPre : usHeat; return !!h && (!usError || Date.now() - h.ts < STALE_MS); };
   const usWaiting = () => ((!authReady && performance.now() < 10000) || (user && !usKeyRead) || (usKey && !usError)) && !srcError;
 
   async function alpaca(path) {
@@ -706,6 +713,42 @@
     const price = (settled ? today || live : live || today) || base;
     return price && base ? [price, (price / base - 1) * 100] : null;
   }
+  /* 뉴욕 날짜·시각(분)을 시각값으로. 서머타임은 되돌려 맞춘다 */
+  function nyTime(day, min) {
+    const t = Date.parse(day + 'T00:00:00Z') + (min + 300) * 60e3, off = min - nyNow(t).min;
+    return t + off * 60e3;
+  }
+  /* 프리마켓(뉴욕 04:00~09:30): 전 거래소 30분봉의 마지막 가격. 무료 계정은 15분 늦게 받는다.
+     오늘 자료가 아직 없으면(새벽·주말·휴장) 가장 최근 거래일 것을 보인다 */
+  async function loadPre(parts, snaps, lastDay) {
+    const limit = Date.now() - 16 * 60e3, now = nyNow(limit), weekday = ![0, 6].includes(new Date(now.day + 'T00:00:00Z').getUTCDay());
+    const days = [...new Set([weekday && now.min >= 240 && now.day > lastDay ? now.day : lastDay, lastDay])];
+    for (const day of days) {
+      const from = nyTime(day, 240), close = nyTime(day, 570), live = limit < close;
+      if (usPre && usPre.day === day && !usPre.live) { usPre.ts = Date.now(); return; }   /* 끝난 프리마켓은 다시 받지 않는다 */
+      const iso = ms => new Date(ms).toISOString().slice(0, 19) + 'Z', last = {};
+      await Promise.all(parts.map(async p => { let page = '';
+        do {
+          const d = await alpaca(`bars?symbols=${p}&timeframe=30Min&start=${iso(from)}&end=${iso(Math.min(limit, close - 1000))}&feed=sip&limit=10000${page && '&page_token=' + encodeURIComponent(page)}`);
+          for (const s in d.bars) last[s] = d.bars[s][d.bars[s].length - 1].c;
+          page = d.next_page_token;
+        } while (page); }));
+      if (!Object.keys(last).length) continue;
+      const quote = s => {
+        const closes = usCloses.data[s] || {}, past = Object.keys(closes).filter(d => d < day).sort().pop(), snap = snaps[s];
+        const bar = snap && (day > lastDay ? snap.dailyBar : snap.prevDailyBar), base = past ? closes[past] : bar && bar.c;
+        return base ? last[s] ? [last[s], (last[s] / base - 1) * 100] : [base, 0, true] : null;
+      };
+      const rows = usList.rows.flatMap(([s, name, sec, shares, bits]) => { const q = quote(s); return q ? [[s, s, sec, shares * q[0], q[0], q[1], name, bits, q[2]]] : []; });
+      usPre = { ts: Date.now(), day, live, rows, traded: Object.keys(last).length, etf: { SPY: quote('SPY'), QQQ: quote('QQQ') } };
+      return;
+    }
+  }
+  function setUsMode(m) {
+    if (m === usMode) return;
+    usMode = m; hideTip(); if (m === 'pre' && !usPre) usLast = 0;
+    drawBox(document.querySelector('.tm[data-m="us"]'));
+  }
   const US_EVERY = 60e3, CLOSES_EVERY = 15 * 60e3;
   let usBusy = false, usLast = 0;
   async function pollUs() {
@@ -728,12 +771,14 @@
       const settled = !open && (day < now.day || nyNow(usCloses.ts - 16 * 60e3).min >= 960);
       const quote = s => quoteOf(snaps[s], usCloses.data[s], day, settled);
       const rows = usList.rows.flatMap(([s, name, sec, shares, bits]) => { const q = quote(s); return q ? [[s, s, sec, shares * q[0], q[0], q[1], name, bits]] : []; });
-      usHeat = { ts: Date.now(), day, open, sectors: usList.sectors, rows, etf: { SPY: quote('SPY'), QQQ: quote('QQQ') } }; usError = '';
+      usHeat = { ts: Date.now(), day, open, sectors: usList.sectors, rows, etf: { SPY: quote('SPY'), QQQ: quote('QQQ') } };
+      if (usMode === 'pre') { await loadPre(parts, snaps, day); if (key !== usKey) return; }
+      usError = '';
       drawBox(document.querySelector('.tm[data-m="us"]'));
     } catch (e) {
       if (key === usKey) usError = e.status === 401 || e.status === 403 ? '알파카가 키를 받아들이지 않았습니다. Key ID와 Secret Key를 다시 확인해 주세요.'
         : e.status === 429 ? '알파카의 분당 호출 한도를 넘었습니다. 잠시 뒤 다시 받습니다.' : '알파카 시세를 받지 못했습니다: ' + e.message;
-    } finally { usBusy = false; if (key !== usKey) usLast = 0; applySource(); if (key !== usKey) pollUs(); }
+    } finally { usBusy = false; if (key !== usKey || (usMode === 'pre' && !usPre && !usError)) usLast = 0; applySource(); if (key !== usKey) pollUs(); }
   }
   setInterval(pollUs, 5000);
   document.addEventListener('visibilitychange', pollUs);
@@ -741,7 +786,7 @@
   function setUsKey(k) {
     usKeyRead = true;
     if (k && usKey && k.id === usKey.id && k.secret === usKey.secret) return applySource();
-    usKey = k; usHeat = null; usCloses = null; usError = ''; usLast = 0; applySource(); pollUs();
+    usKey = k; usHeat = usPre = null; usCloses = null; usError = ''; usLast = 0; applySource(); pollUs();
   }
 
   function fillUs() {
@@ -750,6 +795,7 @@
       : usError ? usError
       : !usKey ? '알파카 무료 키를 넣으면 장중 시세로 히트맵을 그립니다. 지금은 트레이딩뷰의 직전 종가 화면입니다.'
       : !usHeat ? '시세를 받는 중입니다.'
+      : usMode === 'pre' && usPre ? `프리마켓(한국 시간 ${hhmm(nyTime(usPre.day, 240))}~${hhmm(nyTime(usPre.day, 570))}) 전 거래소 체결가를 약 15분 늦게 1분마다 받습니다. 등락률은 전일 정규장 종가 대비이며, 체결이 없는 종목은 회색 '–'로 둡니다.`
       : `알파카에서 ${hhmm(usHeat.ts)}에 ${usHeat.rows.length}종목을 받았습니다. 장중에는 IEX 거래소 체결가 기준으로 1분마다 갱신해 다른 사이트와 조금 다를 수 있습니다.`
         + (usCloses && usCloses.error ? ` 전일 종가도 IEX 기준입니다(${usCloses.error}).` : '');
     document.getElementById('us-form').hidden = !user || (!!usKey && !usError);
